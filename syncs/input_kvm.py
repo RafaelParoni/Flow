@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import atexit
 import ctypes
 from ctypes import wintypes
 import queue
@@ -59,6 +60,28 @@ KEYEVENTF_KEYUP = 0x0002
 LLKHF_EXTENDED = 0x01
 VK_PAUSE = 0x13
 VK_SCROLL = 0x91
+
+SPI_SETCURSORS = 0x0057
+SPI_GETMOUSEKEYS = 0x0036
+SPI_SETMOUSEKEYS = 0x0037
+MKF_MOUSEKEYSON = 0x00000001
+MKF_AVAILABLE = 0x00000002
+
+OCR_SYSTEM_IDS = (
+    32512,  # OCR_NORMAL
+    32513,  # OCR_IBEAM
+    32514,  # OCR_WAIT
+    32515,  # OCR_CROSS
+    32516,  # OCR_UP
+    32642,  # OCR_SIZENWSE
+    32643,  # OCR_SIZENESW
+    32644,  # OCR_SIZEWE
+    32645,  # OCR_SIZENS
+    32646,  # OCR_SIZEALL
+    32648,  # OCR_NO
+    32649,  # OCR_HAND
+    32650,  # OCR_APPSTARTING
+)
 
 # Wire protocol constants
 INPUT_MAGIC = b"SINPUT"
@@ -141,6 +164,18 @@ class INPUT(ctypes.Structure):
     _fields_ = [("type", wintypes.DWORD), ("union", _INPUT_UNION)]
 
 
+class MOUSEKEYS(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.UINT),
+        ("dwFlags", wintypes.DWORD),
+        ("iMaxSpeed", wintypes.DWORD),
+        ("iTimeToMaxSpeed", wintypes.DWORD),
+        ("iCtrlSpeed", wintypes.DWORD),
+        ("dwReserved1", wintypes.DWORD),
+        ("dwReserved2", wintypes.DWORD),
+    ]
+
+
 HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, WPARAM, LPARAM)
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -179,8 +214,90 @@ user32.DispatchMessageW.restype = LRESULT
 user32.PostThreadMessageW.argtypes = [wintypes.DWORD, wintypes.UINT, WPARAM, LPARAM]
 user32.PostThreadMessageW.restype = wintypes.BOOL
 
+user32.CreateCursor.argtypes = [
+    wintypes.HINSTANCE,
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_void_p,
+    ctypes.c_void_p,
+]
+user32.CreateCursor.restype = wintypes.HCURSOR
+
+user32.CopyIcon.argtypes = [wintypes.HICON]
+user32.CopyIcon.restype = wintypes.HICON
+
+user32.SetSystemCursor.argtypes = [wintypes.HCURSOR, wintypes.DWORD]
+user32.SetSystemCursor.restype = wintypes.BOOL
+
+user32.SystemParametersInfoW.argtypes = [wintypes.UINT, wintypes.UINT, ctypes.c_void_p, wintypes.UINT]
+user32.SystemParametersInfoW.restype = wintypes.BOOL
+
 kernel32.GetCurrentThreadId.argtypes = []
 kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+
+
+_cursor_hidden = False
+_prev_mousekeys: Optional[MOUSEKEYS] = None
+
+
+def _hide_system_cursor() -> None:
+    """Replace system cursors with a 32x32 transparent cursor."""
+    global _cursor_hidden
+    if _cursor_hidden:
+        return
+    and_mask = (ctypes.c_ubyte * 128)(*([0xFF] * 128))
+    xor_mask = (ctypes.c_ubyte * 128)(*([0x00] * 128))
+    blank = user32.CreateCursor(None, 0, 0, 32, 32, and_mask, xor_mask)
+    if not blank:
+        return
+    for ocr_id in OCR_SYSTEM_IDS:
+        copy = user32.CopyIcon(blank)
+        if copy:
+            user32.SetSystemCursor(copy, ocr_id)
+    _cursor_hidden = True
+
+
+def _restore_system_cursor() -> None:
+    """Restore default Windows system cursors."""
+    global _cursor_hidden
+    if not _cursor_hidden:
+        return
+    user32.SystemParametersInfoW(SPI_SETCURSORS, 0, None, 0)
+    _cursor_hidden = False
+
+
+def _ensure_cursor_visible_without_mouse() -> None:
+    """Enable MouseKeys flag so Windows renders the cursor even with no physical mouse."""
+    global _prev_mousekeys
+    mk = MOUSEKEYS(cbSize=ctypes.sizeof(MOUSEKEYS))
+    if user32.SystemParametersInfoW(SPI_GETMOUSEKEYS, ctypes.sizeof(MOUSEKEYS), ctypes.byref(mk), 0):
+        if not (mk.dwFlags & MKF_MOUSEKEYSON):
+            _prev_mousekeys = MOUSEKEYS(
+                cbSize=mk.cbSize,
+                dwFlags=mk.dwFlags,
+                iMaxSpeed=mk.iMaxSpeed,
+                iTimeToMaxSpeed=mk.iTimeToMaxSpeed,
+                iCtrlSpeed=mk.iCtrlSpeed,
+                dwReserved1=mk.dwReserved1,
+                dwReserved2=mk.dwReserved2,
+            )
+            mk.dwFlags |= MKF_MOUSEKEYSON | MKF_AVAILABLE
+            user32.SystemParametersInfoW(SPI_SETMOUSEKEYS, ctypes.sizeof(MOUSEKEYS), ctypes.byref(mk), 0)
+
+
+def _restore_mousekeys() -> None:
+    global _prev_mousekeys
+    if _prev_mousekeys is not None:
+        user32.SystemParametersInfoW(
+            SPI_SETMOUSEKEYS, ctypes.sizeof(MOUSEKEYS), ctypes.byref(_prev_mousekeys), 0
+        )
+        _prev_mousekeys = None
+
+
+atexit.register(_restore_system_cursor)
+atexit.register(_restore_mousekeys)
 
 
 def get_screen_size() -> tuple[int, int]:
@@ -228,6 +345,7 @@ def _inject_mouse_move_abs(x: int, y: int, screen_w: int, screen_h: int) -> None
         dwExtraInfo=0,
     )
     user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+    user32.SetCursorPos(clamped_x, clamped_y)
 
 
 def _inject_mouse_button(button: int, is_down: bool) -> None:
@@ -359,6 +477,7 @@ class InputHost:
 
     def stop(self) -> None:
         self._stop_event.set()
+        _restore_system_cursor()
         if self._hook_thread_id:
             # WM_QUIT = 0x0012
             user32.PostThreadMessageW(self._hook_thread_id, 0x0012, 0, 0)
@@ -434,6 +553,7 @@ class InputHost:
 
     def _switch_to_host(self, entry_x: int, entry_y: int) -> None:
         self._active_idx = -1
+        _restore_system_cursor()
         clamped_x = max(0, min(self._host_w - 2, entry_x))
         clamped_y = max(0, min(self._host_h - 1, entry_y))
         user32.SetCursorPos(clamped_x, clamped_y)
@@ -445,7 +565,8 @@ class InputHost:
         self._remote_x = max(0, min(screen.width - 1, entry_x))
         self._remote_y = max(0, min(screen.height - 1, entry_y))
         screen.enqueue(pack_input_event(EV_ENTER, self._remote_x, self._remote_y))
-        # Park Host cursor at center so relative deltas never hit Host screen edges
+        # Hide Host cursor while controlling a Client and park at center so deltas never clip
+        _hide_system_cursor()
         user32.SetCursorPos(self._center_x, self._center_y)
         print(f"[INPUT] Mouse/Teclado no Cliente #{idx + 1}: {screen.hostname}")
 
@@ -610,6 +731,8 @@ class InputClient:
 
     def stop(self) -> None:
         self._stop_event.set()
+        _restore_system_cursor()
+        _restore_mousekeys()
         if self._sock:
             try:
                 self._sock.close()
@@ -627,12 +750,18 @@ class InputClient:
                 self._sock = sock
 
                 w, h = get_screen_size()
+                _ensure_cursor_visible_without_mouse()
+                _hide_system_cursor()
                 sock.sendall(pack_input_hello(w, h, self.hostname))
                 print(f"[INPUT] Conectado ao Host {self.host_ip}:{self.input_port} (tela {w}x{h})")
 
                 while not self._stop_event.is_set():
                     ev_type, a, b, c, d = unpack_input_event(sock)
-                    if ev_type in (EV_MOUSE_ABS, EV_ENTER):
+                    if ev_type == EV_ENTER:
+                        _restore_system_cursor()
+                        _inject_mouse_move_abs(a, b, w, h)
+                    elif ev_type == EV_MOUSE_ABS:
+                        _restore_system_cursor()
                         _inject_mouse_move_abs(a, b, w, h)
                     elif ev_type == EV_MOUSE_BTN:
                         _inject_mouse_button(a, bool(b))
@@ -641,7 +770,7 @@ class InputClient:
                     elif ev_type == EV_KEY:
                         _inject_key(a, b, bool(c), bool(d))
                     elif ev_type == EV_LEAVE:
-                        pass
+                        _hide_system_cursor()
             except (OSError, ProtocolError) as exc:
                 if not self._stop_event.is_set():
                     print(f"[INPUT] Conexão com Host perdida ({exc}). Reconectando em 3s...")
