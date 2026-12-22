@@ -262,6 +262,74 @@ def get_virtual_desktop() -> VirtualDesktop:
     )
 
 
+@dataclass(frozen=True)
+class MonitorInfo:
+    """Informações de um monitor físico detectado pelo Windows."""
+
+    index: int
+    device: str
+    x: int
+    y: int
+    width: int
+    height: int
+    is_primary: bool
+
+
+class _MONITORINFOEXW(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("rcMonitor", wintypes.RECT),
+        ("rcWork", wintypes.RECT),
+        ("dwFlags", wintypes.DWORD),
+        ("szDevice", wintypes.WCHAR * 32),
+    ]
+
+
+_MONITORENUMPROC = ctypes.WINFUNCTYPE(
+    wintypes.BOOL, wintypes.HMONITOR, wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.LPARAM
+)
+user32.EnumDisplayMonitors.argtypes = [
+    wintypes.HDC, ctypes.POINTER(wintypes.RECT), _MONITORENUMPROC, wintypes.LPARAM
+]
+user32.EnumDisplayMonitors.restype = wintypes.BOOL
+user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(_MONITORINFOEXW)]
+user32.GetMonitorInfoW.restype = wintypes.BOOL
+
+MONITORINFOF_PRIMARY = 0x00000001
+
+
+def list_monitors() -> list[MonitorInfo]:
+    """Enumera todos os monitores físicos ativos em pixels reais (DPI-aware)."""
+    enable_dpi_awareness()
+    found: list[MonitorInfo] = []
+
+    def _cb(hmon, _hdc, _lprect, _lparam):
+        info = _MONITORINFOEXW(cbSize=ctypes.sizeof(_MONITORINFOEXW))
+        if user32.GetMonitorInfoW(hmon, ctypes.byref(info)):
+            r = info.rcMonitor
+            found.append(
+                MonitorInfo(
+                    index=len(found) + 1,
+                    device=info.szDevice,
+                    x=r.left,
+                    y=r.top,
+                    width=max(1, r.right - r.left),
+                    height=max(1, r.bottom - r.top),
+                    is_primary=bool(info.dwFlags & MONITORINFOF_PRIMARY),
+                )
+            )
+        return True
+
+    cb = _MONITORENUMPROC(_cb)
+    user32.EnumDisplayMonitors(None, None, cb, 0)
+    if not found:
+        vd = get_virtual_desktop()
+        found.append(
+            MonitorInfo(index=1, device="DISPLAY1", x=vd.x, y=vd.y, width=vd.width, height=vd.height, is_primary=True)
+        )
+    return found
+
+
 def has_physical_mouse() -> bool:
     """Heurística do Windows. Atenção: SM_MOUSEPRESENT raramente é 0 (mouses virtuais/portas)."""
     return bool(user32.GetSystemMetrics(SM_MOUSEPRESENT)) and user32.GetSystemMetrics(SM_CMOUSEBUTTONS) > 0

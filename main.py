@@ -200,6 +200,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Flow: Copiar/Colar multi-PC e streaming de áudio (Host + Clientes)."
     )
+    parser.add_argument("--cli", action="store_true", help="Executa no modo terminal (sem interface gráfica).")
     parser.add_argument("--role", choices=["host", "client"], help="Define o modo (host ou client).")
     parser.add_argument("--host", help="IP do Host (usado no modo client).")
     parser.add_argument("--port", type=int, default=DEFAULT_TCP_PORT, help="Porta TCP do Clipboard.")
@@ -220,6 +221,12 @@ def main() -> int:
         help="(Host) Envia movimento relativo aos Clientes (útil para jogos/apps 3D).",
     )
     args = parser.parse_args()
+
+    # Sem flags de CLI, abre a interface gráfica (GUI)
+    if not args.cli and not args.role and not args.host:
+        from flow.gui import run_gui
+
+        return run_gui()
 
     local_ips = get_local_ipv4s()
     print("=== Flow ===")

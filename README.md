@@ -8,7 +8,12 @@ Programa em Python para Windows com arquitetura **Host + múltiplos Clientes** (
 
 ## Estrutura do projeto
 
-- `main.py` — Ponto de entrada (`Host` ou `Cliente`).
+- `main.py` — Ponto de entrada (abre a janela gráfica por padrão; `--cli` usa o modo terminal).
+- `flow/gui.py` — Interface gráfica (Tkinter) com menu `Flow`, seletor Host/Cliente, toggles de funções e botões Iniciar/Parar/Reiniciar.
+- `flow/config.py` — Persistência de configurações em `%APPDATA%\Flow\config.json` e início automático no Windows.
+- `flow/logger.py` — Gerenciador de logs em memória e em arquivo (`%APPDATA%\Flow\flow.log`).
+- `flow/tray.py` — Ícone nativo na bandeja do sistema do Windows (`Shell_NotifyIconW`).
+- `flow/service.py` — Orquestrador de início/parada/reinício dos serviços Host e Cliente.
 - `flow/clipboard_hub.py` — Sincronização hub-and-spoke do Clipboard entre Host e múltiplos Clientes.
 - `flow/clipboard_win.py` — Leitura e escrita nativa no Windows (`CF_UNICODETEXT`, `CF_DIB`, `CF_HDROP`).
 - `flow/audio_stream.py` — Streaming de áudio WASAPI loopback (`Clientes -> Host`).

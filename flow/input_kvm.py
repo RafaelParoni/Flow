@@ -269,6 +269,34 @@ class _RemoteScreen:
             self.alive = False
 
 
+def find_grid_neighbor(
+    grid: dict[str, str], current_name: str, direction: str
+) -> Optional[str]:
+    """Return the PC name placed adjacent to current_name in a 3x6 layout grid."""
+    deltas = {
+        "left": (0, -1),
+        "right": (0, 1),
+        "up": (-1, 0),
+        "down": (1, 0),
+    }
+    if direction not in deltas:
+        return None
+    dr, dc = deltas[direction]
+    cur_pos: Optional[tuple[int, int]] = None
+    for key, name in grid.items():
+        if name == current_name:
+            try:
+                r_str, c_str = key.split(",")
+                cur_pos = (int(r_str), int(c_str))
+            except ValueError:
+                continue
+            break
+    if cur_pos is None:
+        return None
+    target_key = f"{cur_pos[0] + dr},{cur_pos[1] + dc}"
+    return grid.get(target_key)
+
+
 class InputHost:
     """
     Captura mouse/teclado locais. Borda direita -> Cliente #1 (depois #2...).
@@ -276,9 +304,17 @@ class InputHost:
     relative_mouse=True envia deltas (EV_MOUSE_REL) em vez de posições absolutas.
     """
 
-    def __init__(self, input_port: int = 50508, relative_mouse: bool = False) -> None:
+    def __init__(
+        self,
+        input_port: int = 50508,
+        relative_mouse: bool = False,
+        layout_grid: Optional[dict[str, str]] = None,
+        host_name: Optional[str] = None,
+    ) -> None:
         self.input_port = input_port
         self.relative_mouse = relative_mouse
+        self._layout_grid: dict[str, str] = dict(layout_grid) if layout_grid else {}
+        self._host_name: str = host_name or socket.gethostname()
         self._stop_event = threading.Event()
         self._server_sock: Optional[socket.socket] = None
 
@@ -433,6 +469,49 @@ class InputHost:
             user32.UnhookWindowsHookEx(self._kb_hook)
             self._kb_hook = None
 
+    def _find_screen_index_by_name(self, name: str) -> Optional[int]:
+        for idx, s in enumerate(self._screens):
+            if s.hostname.lower() == name.lower() or s.ip == name:
+                return idx
+        return None
+
+    def _grid_transition(
+        self, current_name: str, direction: str, rx: float, ry: float
+    ) -> bool:
+        neighbor = find_grid_neighbor(self._layout_grid, current_name, direction)
+        if not neighbor:
+            return False
+        if neighbor.lower() == self._host_name.lower():
+            if direction == "left":
+                tx, ty = self._host_x + self._host_w - 4, self._host_y + int(ry * self._host_h)
+            elif direction == "right":
+                tx, ty = self._host_x + 3, self._host_y + int(ry * self._host_h)
+            elif direction == "up":
+                tx, ty = self._host_x + int(rx * self._host_w), self._host_y + self._host_h - 4
+            else:
+                tx, ty = self._host_x + int(rx * self._host_w), self._host_y + 3
+            if self._active_idx != -1:
+                self._screens[self._active_idx].enqueue(pack_input_event(EV_LEAVE))
+            self._switch_to_host(tx, ty)
+            return True
+
+        target_idx = self._find_screen_index_by_name(neighbor)
+        if target_idx is None:
+            return False
+        target = self._screens[target_idx]
+        if direction == "left":
+            tx, ty = target.width - 3, int(ry * target.height)
+        elif direction == "right":
+            tx, ty = 2, int(ry * target.height)
+        elif direction == "up":
+            tx, ty = int(rx * target.width), target.height - 3
+        else:
+            tx, ty = int(rx * target.width), 2
+        if self._active_idx != -1:
+            self._screens[self._active_idx].enqueue(pack_input_event(EV_LEAVE))
+        self._switch_to_client(target_idx, tx, ty)
+        return True
+
     def _handle_mouse_event(self, wParam: int, info: MSLLHOOKSTRUCT) -> bool:
         # Ignora eventos injetados pelo próprio Flow.
         if (info.flags & LLMHF_INJECTED) and info.dwExtraInfo == FLOW_INJECT_TAG:
@@ -444,7 +523,21 @@ class InputHost:
                 return False
 
             if self._active_idx == -1:
-                if wParam == WM_MOUSEMOVE and info.pt.x >= self._host_x + self._host_w - 1:
+                if wParam != WM_MOUSEMOVE:
+                    return False
+                if self._layout_grid:
+                    rx = (info.pt.x - self._host_x) / max(1, self._host_w)
+                    ry = (info.pt.y - self._host_y) / max(1, self._host_h)
+                    if info.pt.x <= self._host_x:
+                        return self._grid_transition(self._host_name, "left", rx, ry)
+                    if info.pt.x >= self._host_x + self._host_w - 1:
+                        return self._grid_transition(self._host_name, "right", rx, ry)
+                    if info.pt.y <= self._host_y:
+                        return self._grid_transition(self._host_name, "up", rx, ry)
+                    if info.pt.y >= self._host_y + self._host_h - 1:
+                        return self._grid_transition(self._host_name, "down", rx, ry)
+                    return False
+                if info.pt.x >= self._host_x + self._host_w - 1:
                     first = self._screens[0]
                     ratio_y = (info.pt.y - self._host_y) / max(1, self._host_h)
                     self._switch_to_client(0, 2, int(ratio_y * first.height))
@@ -463,34 +556,50 @@ class InputHost:
                 if dx == 0 and dy == 0:
                     return True
 
-                new_x = self._remote_x + dx
-                new_y = max(0, min(screen.height - 1, self._remote_y + dy))
+                raw_x = self._remote_x + dx
+                raw_y = self._remote_y + dy
+                rx = max(0.0, min(1.0, raw_x / max(1, screen.width)))
+                ry = max(0.0, min(1.0, raw_y / max(1, screen.height)))
 
-                if new_x < 0:
-                    ratio_y = new_y / max(1, screen.height)
-                    screen.enqueue(pack_input_event(EV_LEAVE))
-                    if self._active_idx == 0:
-                        self._switch_to_host(
-                            self._host_x + self._host_w - 4,
-                            self._host_y + int(ratio_y * self._host_h),
-                        )
-                    else:
-                        prev_screen = self._screens[self._active_idx - 1]
-                        self._switch_to_client(
-                            self._active_idx - 1,
-                            prev_screen.width - 3,
-                            int(ratio_y * prev_screen.height),
-                        )
-                    return True
-
-                if new_x >= screen.width:
-                    if self._active_idx + 1 < len(self._screens):
+                if self._layout_grid:
+                    if raw_x < 0 and self._grid_transition(screen.hostname, "left", rx, ry):
+                        return True
+                    if raw_x >= screen.width and self._grid_transition(screen.hostname, "right", rx, ry):
+                        return True
+                    if raw_y < 0 and self._grid_transition(screen.hostname, "up", rx, ry):
+                        return True
+                    if raw_y >= screen.height and self._grid_transition(screen.hostname, "down", rx, ry):
+                        return True
+                    new_x = max(0, min(screen.width - 1, raw_x))
+                    new_y = max(0, min(screen.height - 1, raw_y))
+                else:
+                    new_x = raw_x
+                    new_y = max(0, min(screen.height - 1, raw_y))
+                    if new_x < 0:
                         ratio_y = new_y / max(1, screen.height)
                         screen.enqueue(pack_input_event(EV_LEAVE))
-                        next_screen = self._screens[self._active_idx + 1]
-                        self._switch_to_client(self._active_idx + 1, 2, int(ratio_y * next_screen.height))
+                        if self._active_idx == 0:
+                            self._switch_to_host(
+                                self._host_x + self._host_w - 4,
+                                self._host_y + int(ratio_y * self._host_h),
+                            )
+                        else:
+                            prev_screen = self._screens[self._active_idx - 1]
+                            self._switch_to_client(
+                                self._active_idx - 1,
+                                prev_screen.width - 3,
+                                int(ratio_y * prev_screen.height),
+                            )
                         return True
-                    new_x = screen.width - 1
+
+                    if new_x >= screen.width:
+                        if self._active_idx + 1 < len(self._screens):
+                            ratio_y = new_y / max(1, screen.height)
+                            screen.enqueue(pack_input_event(EV_LEAVE))
+                            next_screen = self._screens[self._active_idx + 1]
+                            self._switch_to_client(self._active_idx + 1, 2, int(ratio_y * next_screen.height))
+                            return True
+                        new_x = screen.width - 1
 
                 if self.relative_mouse:
                     eff_dx = new_x - self._remote_x

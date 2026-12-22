@@ -24,6 +24,19 @@ def get_local_ipv4s() -> list[str]:
     return ips
 
 
+def get_default_ipv4() -> Optional[str]:
+    """Return the OS default-route local IPv4 address (no packets are sent)."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        sock.connect(("8.8.8.8", 80))
+        ip = sock.getsockname()[0]
+        return ip if ip and not ip.startswith("127.") else None
+    except OSError:
+        return None
+    finally:
+        sock.close()
+
+
 class HostAnnouncer:
     """Runs on the Host to broadcast its availability on the LAN."""
 
@@ -34,13 +47,14 @@ class HostAnnouncer:
         audio_port: int,
         udp_port: int = 50506,
         input_port: int = 50508,
+        hostname: Optional[str] = None,
     ) -> None:
         self.node_id = node_id
         self.tcp_port = tcp_port
         self.audio_port = audio_port
         self.udp_port = udp_port
         self.input_port = input_port
-        self.hostname = socket.gethostname()
+        self.hostname = hostname or socket.gethostname()
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
 

@@ -16,7 +16,9 @@ from unittest import mock
 from flow.audio_stream import pack_audio_header, unpack_audio_header
 from flow.clipboard_hub import ClipboardClient, ClipboardHost
 from flow.clipboard_win import ClipboardError, get_sequence_number, read_clipboard, set_files, set_text
-from flow.input_injector import INPUT, InputInjector, VirtualDesktop
+from flow.config import FlowConfig, load_config, save_config
+from flow.logger import FlowLogger
+from flow.input_injector import INPUT, InputInjector, VirtualDesktop, list_monitors
 from flow.input_kvm import (
     EV_ENTER,
     EV_KEY,
@@ -31,6 +33,7 @@ from flow.input_kvm import (
     InputClient,
     InputHost,
     _RemoteScreen,
+    find_grid_neighbor,
     pack_input_event,
     pack_input_hello,
     unpack_input_event,
@@ -441,6 +444,61 @@ class TestWindowsClipboard(unittest.TestCase):
                         set_files(list(prev_data))  # type: ignore[arg-type]
                 except ClipboardError:
                     pass
+
+
+class TestConfigAndLogger(unittest.TestCase):
+    def test_config_save_and_load_roundtrip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg_path = Path(tmp) / "config.json"
+            original = FlowConfig(
+                pc_name="PC-ESTUDIO",
+                language="English",
+                port=51000,
+                auto_start=True,
+                start_minimized=True,
+                log_level="DEBUG",
+                role="client",
+                host_ip="192.168.1.99",
+                enable_inputs=True,
+                enable_audio=False,
+                enable_clipboard=True,
+            )
+            save_config(original, cfg_path)
+            loaded = load_config(cfg_path)
+            self.assertEqual(loaded, original)
+            self.assertEqual(loaded.udp_port, 51001)
+            self.assertEqual(loaded.audio_port, 51002)
+            self.assertEqual(loaded.input_port, 51003)
+
+    def test_grid_config_and_neighbor_routing(self) -> None:
+        grid = {
+            "1,2": "HOST",
+            "1,1": "CLIENTE-1",
+            "0,2": "CLIENTE-2",
+            "0,1": "CLIENTE-3",
+        }
+        self.assertEqual(find_grid_neighbor(grid, "HOST", "left"), "CLIENTE-1")
+        self.assertEqual(find_grid_neighbor(grid, "HOST", "up"), "CLIENTE-2")
+        self.assertIsNone(find_grid_neighbor(grid, "HOST", "right"))
+        self.assertEqual(find_grid_neighbor(grid, "CLIENTE-1", "up"), "CLIENTE-3")
+        self.assertEqual(find_grid_neighbor(grid, "CLIENTE-3", "right"), "CLIENTE-2")
+        self.assertEqual(find_grid_neighbor(grid, "CLIENTE-2", "down"), "HOST")
+
+        monitors = list_monitors()
+        self.assertGreaterEqual(len(monitors), 1)
+        self.assertGreater(monitors[0].width, 0)
+        self.assertGreater(monitors[0].height, 0)
+
+    def test_logger_filters_file_output(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = Path(tmp) / "flow.log"
+            logger = FlowLogger(log_level="WARNING", log_path=log_path)
+            logger.log("mensagem info", level="INFO")
+            logger.log("mensagem erro", level="ERROR")
+            self.assertEqual(len(logger.get_lines()), 2)
+            content = log_path.read_text(encoding="utf-8")
+            self.assertNotIn("mensagem info", content)
+            self.assertIn("mensagem erro", content)
 
 
 if __name__ == "__main__":

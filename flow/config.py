@@ -1,0 +1,146 @@
+"""Persistent configuration management for Flow."""
+
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+import json
+import os
+from pathlib import Path
+import socket
+import sys
+
+RUN_REG_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_REG_NAME = "Flow"
+
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "Nenhum")
+LANGUAGES = ("Português (BR)", "English")
+
+
+def get_config_dir() -> Path:
+    """Return the directory where Flow saves config.json and logs."""
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        base = Path(appdata) / "Flow"
+    else:
+        base = Path.home() / ".flow"
+    base.mkdir(parents=True, exist_ok=True)
+    return base
+
+
+def get_config_path() -> Path:
+    return get_config_dir() / "config.json"
+
+
+def get_log_path() -> Path:
+    return get_config_dir() / "flow.log"
+
+
+@dataclass
+class FlowConfig:
+    pc_name: str = ""
+    language: str = "Português (BR)"
+    port: int = 50505  # Clipboard TCP; UDP = port+1, Audio = port+2, Input = port+3
+    auto_start: bool = False
+    start_minimized: bool = False
+    log_level: str = "INFO"
+
+    role: str = "host"  # "host" or "client"
+    host_ip: str = ""
+    use_existing_config: bool = False
+    config_file_path: str = ""
+
+    enable_inputs: bool = True
+    enable_audio: bool = True
+    enable_clipboard: bool = True
+
+    # Grade 3x6 de telas: chave "linha,coluna" (ex.: "1,2") -> nome do PC
+    input_grid: dict[str, str] = field(default_factory=dict)
+    known_clients: list[str] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if not self.pc_name:
+            self.pc_name = socket.gethostname()
+        if not isinstance(self.input_grid, dict):
+            self.input_grid = {}
+        if not isinstance(self.known_clients, list):
+            self.known_clients = []
+        if not self.input_grid:
+            # Host começa no centro da grade 3x6 (linha 1, coluna 2)
+            self.input_grid = {"1,2": self.pc_name}
+        if self.log_level not in LOG_LEVELS:
+            self.log_level = "INFO"
+        if self.language not in LANGUAGES:
+            self.language = "Português (BR)"
+        if self.role not in ("host", "client"):
+            self.role = "host"
+        try:
+            self.port = int(self.port)
+        except (TypeError, ValueError):
+            self.port = 50505
+        if not (1024 <= self.port <= 65530):
+            self.port = 50505
+
+    @property
+    def tcp_port(self) -> int:
+        return self.port
+
+    @property
+    def udp_port(self) -> int:
+        return self.port + 1
+
+    @property
+    def audio_port(self) -> int:
+        return self.port + 2
+
+    @property
+    def input_port(self) -> int:
+        return self.port + 3
+
+
+def load_config(path: Path | None = None) -> FlowConfig:
+    cfg_path = path or get_config_path()
+    if not cfg_path.exists():
+        cfg = FlowConfig()
+        save_config(cfg, cfg_path)
+        return cfg
+    try:
+        raw = json.loads(cfg_path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return FlowConfig()
+        valid_keys = set(FlowConfig.__dataclass_fields__.keys())
+        filtered = {k: v for k, v in raw.items() if k in valid_keys}
+        return FlowConfig(**filtered)
+    except (OSError, json.JSONDecodeError, TypeError):
+        return FlowConfig()
+
+
+def save_config(cfg: FlowConfig, path: Path | None = None) -> Path:
+    cfg_path = path or get_config_path()
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    cfg_path.write_text(json.dumps(asdict(cfg), indent=2, ensure_ascii=False), encoding="utf-8")
+    return cfg_path
+
+
+def apply_autostart(enabled: bool) -> bool:
+    """Register or remove Flow from Windows user Startup (HKCU\\...\\Run)."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import winreg
+
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_REG_KEY, 0, winreg.KEY_SET_VALUE) as key:
+            if enabled:
+                main_script = (Path(__file__).resolve().parent.parent / "main.py").resolve()
+                python_exe = Path(sys.executable)
+                pythonw = python_exe.with_name("pythonw.exe")
+                exe = pythonw if pythonw.exists() else python_exe
+                cmd = f'"{exe}" "{main_script}"'
+                winreg.SetValueEx(key, RUN_REG_NAME, 0, winreg.REG_SZ, cmd)
+            else:
+                try:
+                    winreg.DeleteValue(key, RUN_REG_NAME)
+                except FileNotFoundError:
+                    pass
+        return True
+    except OSError:
+        return False
