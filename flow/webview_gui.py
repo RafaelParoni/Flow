@@ -21,6 +21,7 @@ from flow.config import (
     save_config,
 )
 from flow.discovery import get_default_ipv4, get_local_ipv4s
+from flow.input_injector import list_monitors
 from flow.logger import FlowLogger, StdoutLogStream
 from flow.service import FlowServiceManager
 from flow.tray import SystemTrayIcon
@@ -32,6 +33,7 @@ except ImportError:
 
 UI_HTML_PATH = Path(__file__).resolve().parent / "ui" / "index.html"
 CONFIG_HTML_PATH = Path(__file__).resolve().parent / "ui" / "config.html"
+SERVER_HTML_PATH = Path(__file__).resolve().parent / "ui" / "server_config.html"
 
 
 def is_webview_available() -> bool:
@@ -44,6 +46,7 @@ class _FlowWebAPI:
     def __init__(self, window, cfg: FlowConfig, logger: FlowLogger, service: FlowServiceManager, tray: SystemTrayIcon) -> None:
         self._window = window
         self._config_window = None
+        self._server_window = None
         self.cfg = cfg
         self.logger = logger
         self.service = service
@@ -226,8 +229,106 @@ class _FlowWebAPI:
             js_api=self,
         )
 
+    def get_server_settings(self) -> dict:
+        monitors = [
+            {
+                "index": m.index,
+                "width": m.width,
+                "height": m.height,
+                "is_primary": m.is_primary,
+            }
+            for m in list_monitors()
+        ]
+        # Combine known_clients and any names placed in the grid
+        client_names: list[str] = []
+        for name in self.cfg.known_clients:
+            if name != self.cfg.pc_name and name not in client_names:
+                client_names.append(name)
+        for name in self.cfg.input_grid.values():
+            if name != self.cfg.pc_name and name not in client_names:
+                client_names.append(name)
+
+        clients = []
+        for name in client_names:
+            pref = self.cfg.client_prefs.get(name, {})
+            clients.append(
+                {
+                    "id": name,
+                    "ip": str(pref.get("ip", "")),
+                    "volume": int(pref.get("volume", 80)),
+                    "muted": bool(pref.get("muted", False)),
+                    "clipboardEnabled": bool(pref.get("clipboard_enabled", True)),
+                }
+            )
+        return {
+            "host_id": self.cfg.pc_name,
+            "monitors": monitors,
+            "input_grid": dict(self.cfg.input_grid),
+            "clients": clients,
+        }
+
+    def save_server_settings(self, payload: dict) -> dict:
+        input_grid = payload.get("input_grid")
+        clients = payload.get("clients")
+        if isinstance(input_grid, dict):
+            self.cfg.input_grid = {str(k): str(v) for k, v in input_grid.items()}
+        if isinstance(clients, list):
+            names: list[str] = []
+            prefs: dict[str, dict] = {}
+            for c in clients:
+                if not isinstance(c, dict) or not c.get("id"):
+                    continue
+                cid = str(c["id"]).strip()
+                if not cid or cid == self.cfg.pc_name:
+                    continue
+                names.append(cid)
+                prefs[cid] = {
+                    "ip": str(c.get("ip", "")).strip(),
+                    "volume": max(0, min(100, int(c.get("volume", 80)))),
+                    "muted": bool(c.get("muted", False)),
+                    "clipboard_enabled": bool(c.get("clipboardEnabled", True)),
+                }
+            self.cfg.known_clients = names
+            self.cfg.client_prefs = prefs
+        save_config(self.cfg)
+        self.logger.log("Configurações do servidor (Input/Áudio/Clipboard) salvas.", level="INFO")
+        return {"ok": True}
+
+    def minimize_server_window(self) -> None:
+        if self._server_window is not None:
+            try:
+                self._server_window.minimize()
+            except Exception:
+                pass
+
+    def close_server_window(self) -> None:
+        if self._server_window is not None:
+            win = self._server_window
+            self._server_window = None
+            try:
+                win.destroy()
+            except Exception:
+                pass
+
     def open_server_settings(self) -> None:
-        self._run_tk_dialog("open_host_settings")
+        if self._server_window is not None:
+            try:
+                self._server_window.show()
+                return
+            except Exception:
+                self._server_window = None
+
+        self._server_window = webview.create_window(
+            "Flow — Configurações do servidor",
+            url=SERVER_HTML_PATH.as_uri(),
+            width=840,
+            height=640,
+            resizable=False,
+            frameless=True,
+            easy_drag=True,
+            background_color="#0b1220",
+            js_api=self,
+        )
 
     def open_logs(self) -> None:
         self._run_tk_dialog("open_log_window")

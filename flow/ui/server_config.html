@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flow — Configurações do servidor</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-outer: #060b14;
+      --win-start: #0b1220;
+      --win-mid: #0f1b2e;
+      --win-end: #13253e;
+
+      --titlebar-bg: rgba(7, 13, 24, 0.85);
+      --panel-bg: rgba(11, 18, 32, 0.52);
+      --surface: rgba(255, 255, 255, 0.035);
+      --surface-hover: rgba(255, 255, 255, 0.068);
+      --surface-input: rgba(6, 12, 24, 0.62);
+
+      --border: rgba(255, 255, 255, 0.12);
+      --border-soft: rgba(255, 255, 255, 0.08);
+      --border-accent: rgba(56, 189, 248, 0.5);
+
+      --accent: #38bdf8;
+      --accent-strong: #0ea5e9;
+      --accent-hover: #7dd3fc;
+      --accent-dim: rgba(56, 189, 248, 0.14);
+      --accent-glow: rgba(56, 189, 248, 0.28);
+
+      --client-bg: rgba(16, 185, 129, 0.16);
+      --client-border: rgba(52, 211, 153, 0.55);
+      --client-text: #a7f3d0;
+
+      --host-bg: rgba(14, 165, 233, 0.22);
+      --host-border: rgba(56, 189, 248, 0.8);
+      --host-text: #e0f2fe;
+
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --danger: #f43f5e;
+      --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      --font-mono: 'Cascadia Code', 'Consolas', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+      --radius-win: 12px;
+      --radius-card: 9px;
+      --radius-ctrl: 7px;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      background: var(--win-start);
+      color: var(--text-primary);
+      font-size: 13px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .window-frame {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(155deg, var(--win-start) 0%, var(--win-mid) 52%, var(--win-end) 100%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-win);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .titlebar {
+      height: 38px;
+      background: var(--titlebar-bg);
+      border-bottom: 1px solid var(--border-soft);
+      padding: 0 8px 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+      flex-shrink: 0;
+    }
+
+    .titlebar-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .app-icon { width: 16px; height: 16px; color: var(--accent); flex-shrink: 0; }
+    .win-controls { display: flex; align-items: center; gap: 2px; }
+
+    .win-btn {
+      width: 34px;
+      height: 28px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 14px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+
+    .win-btn:hover { background: rgba(255, 255, 255, 0.08); color: var(--text-primary); }
+    .win-btn.close:hover { background: rgba(244, 63, 94, 0.85); color: #ffffff; }
+
+    .window-body {
+      padding: 16px 18px 18px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .tab-bar {
+      display: flex;
+      align-items: flex-end;
+      gap: 4px;
+      padding-left: 2px;
+      position: relative;
+      z-index: 2;
+      flex-shrink: 0;
+    }
+
+    .tab-btn {
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-soft);
+      border-bottom: none;
+      border-radius: 7px 7px 0 0;
+      padding: 8px 16px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .tab-btn:hover:not(.active) { background: rgba(255, 255, 255, 0.07); color: var(--text-primary); }
+
+    .tab-btn.active {
+      background: var(--accent-strong);
+      border-color: rgba(125, 211, 252, 0.7);
+      color: #ffffff;
+      padding-top: 9px;
+      padding-bottom: 9px;
+      margin-bottom: -1px;
+      box-shadow: 0 -2px 14px rgba(14, 165, 233, 0.25);
+    }
+
+    .tab-panel-container {
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 0 9px 9px 9px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+      overflow-y: auto;
+      min-height: 0;
+    }
+
+    .tab-pane { display: none; flex-direction: column; gap: 13px; }
+    .tab-pane.active { display: flex; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 13px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--text-secondary);
+    }
+
+    .card-header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .card-desc { font-size: 12.5px; color: var(--text-secondary); }
+    .controls-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .field-label { font-size: 12.5px; color: var(--text-secondary); white-space: nowrap; }
+    .select-wrap { position: relative; min-width: 195px; }
+
+    .select-input, .text-input {
+      width: 100%;
+      height: 34px;
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      color: var(--text-primary);
+      background: var(--surface-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-ctrl);
+      padding: 0 11px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .select-input { appearance: none; -webkit-appearance: none; padding-right: 30px; cursor: pointer; }
+    .select-input option { background: #0f1b2e; color: var(--text-primary); }
+
+    .select-arrow {
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 0;
+      height: 0;
+      border-left: 4px solid transparent;
+      border-right: 4px solid transparent;
+      border-top: 5px solid var(--text-secondary);
+      pointer-events: none;
+    }
+
+    .select-input:focus, .text-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-dim);
+    }
+
+    .btn {
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: var(--radius-ctrl);
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.055);
+      color: var(--text-primary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.08s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: rgba(56, 189, 248, 0.12);
+      border-color: var(--border-accent);
+      color: var(--accent-hover);
+    }
+
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-sm { height: 29px; padding: 0 11px; font-size: 12px; }
+
+    .btn-danger:hover:not(:disabled) {
+      background: rgba(244, 63, 94, 0.14);
+      border-color: rgba(244, 63, 94, 0.45);
+      color: #fda4af;
+    }
+
+    .add-client-bar {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-soft);
+    }
+
+    .add-client-bar.open { display: flex; }
+
+    .add-client-bar .text-input {
+      width: auto;
+      flex: 1;
+      min-width: 150px;
+      height: 31px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+    }
+
+    .screen-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+
+    .grid-cell {
+      aspect-ratio: 16 / 10;
+      min-height: 58px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      background: rgba(6, 12, 24, 0.48);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 5px;
+      cursor: pointer;
+      user-select: none;
+      transition: border-color 0.14s ease, background 0.14s ease, transform 0.1s ease, box-shadow 0.14s ease;
+    }
+
+    .grid-cell:hover { border-color: rgba(56, 189, 248, 0.42); background: rgba(56, 189, 248, 0.06); }
+
+    .grid-cell.drag-over {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.16);
+      box-shadow: 0 0 0 2px var(--accent-dim);
+      transform: scale(1.02);
+    }
+
+    .grid-cell.is-host {
+      background: var(--host-bg);
+      border-color: var(--host-border);
+      color: var(--host-text);
+      box-shadow: 0 0 14px rgba(14, 165, 233, 0.18);
+    }
+
+    .grid-cell.is-client {
+      background: var(--client-bg);
+      border-color: var(--client-border);
+      color: var(--client-text);
+    }
+
+    .cell-name { font-size: 11px; font-weight: 700; letter-spacing: 0.01em; line-height: 1.25; word-break: break-word; }
+    .cell-sub { font-size: 9.5px; font-weight: 600; opacity: 0.85; margin-top: 2px; letter-spacing: 0.03em; }
+    .grid-hint { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+
+    .client-list { display: flex; flex-direction: column; gap: 9px; }
+
+    .client-row {
+      background: rgba(6, 12, 24, 0.42);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 12px 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      transition: border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+    }
+
+    .client-row:hover { border-color: rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.035); }
+    .client-row.is-muted, .client-row.is-disabled { opacity: 0.62; }
+    .client-meta { display: flex; flex-direction: column; gap: 3px; min-width: 170px; }
+    .client-title-line { display: flex; align-items: center; gap: 8px; }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #22d3ee;
+      box-shadow: 0 0 7px rgba(34, 211, 238, 0.7);
+      flex-shrink: 0;
+    }
+
+    .status-dot.off { background: var(--text-muted); box-shadow: none; }
+    .client-name { font-size: 13px; font-weight: 700; color: var(--text-primary); }
+
+    .ip-badge {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--accent-hover);
+      background: var(--accent-dim);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 5px;
+      padding: 1px 6px;
+      width: fit-content;
+    }
+
+    .audio-controls { display: flex; align-items: center; gap: 12px; flex: 1; justify-content: flex-end; min-width: 240px; }
+    .vu-meter { display: flex; align-items: flex-end; gap: 2.5px; height: 18px; width: 38px; flex-shrink: 0; }
+    .vu-bar { flex: 1; height: 4px; border-radius: 2px; background: var(--accent); opacity: 0.9; transition: height 0.14s ease, background 0.14s ease; }
+
+    .mute-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+
+    .mute-btn:hover { border-color: var(--border-accent); color: var(--accent-hover); }
+    .mute-btn.muted { background: rgba(244, 63, 94, 0.14); border-color: rgba(244, 63, 94, 0.45); color: #fda4af; }
+    .slider-wrap { flex: 1; max-width: 210px; display: flex; align-items: center; }
+
+    .vol-slider {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.25);
+      outline: none;
+      cursor: pointer;
+    }
+
+    .vol-slider::-webkit-slider-thumb {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #0b1220;
+      box-shadow: 0 0 8px var(--accent-glow);
+      cursor: pointer;
+      transition: transform 0.1s ease;
+    }
+
+    .vol-slider::-webkit-slider-thumb:hover { transform: scale(1.12); }
+    .vol-pct { font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--text-secondary); width: 40px; text-align: right; flex-shrink: 0; }
+    .clip-controls { display: flex; align-items: center; gap: 14px; }
+
+    .state-pill {
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.03);
+      white-space: nowrap;
+    }
+
+    .state-pill.active { color: var(--accent-hover); border-color: rgba(56, 189, 248, 0.38); background: var(--accent-dim); }
+    .switch { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+    .switch input { position: absolute; opacity: 0; pointer-events: none; }
+
+    .switch-track {
+      width: 38px;
+      height: 21px;
+      border-radius: 999px;
+      background: rgba(100, 116, 139, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      position: relative;
+      transition: background 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+
+    .switch-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #cbd5e1;
+      transition: transform 0.18s ease, background 0.18s ease;
+    }
+
+    .switch input:checked + .switch-track {
+      background: var(--accent-strong);
+      border-color: rgba(56, 189, 248, 0.6);
+      box-shadow: 0 0 10px var(--accent-glow);
+    }
+
+    .switch input:checked + .switch-track .switch-thumb { transform: translateX(17px); background: #ffffff; }
+
+    .empty-msg {
+      text-align: center;
+      color: var(--text-muted);
+      padding: 26px 12px;
+      font-size: 12.5px;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+    }
+
+    .footer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      padding-top: 14px;
+      flex-shrink: 0;
+    }
+
+    .btn-ghost {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctrl);
+      padding: 9px 18px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-ghost:hover { background: var(--surface-hover); border-color: var(--border); color: var(--text-primary); }
+
+    .btn-primary {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 700;
+      color: #062133;
+      background: var(--accent);
+      border: 1px solid rgba(125, 211, 252, 0.75);
+      border-radius: var(--radius-ctrl);
+      padding: 9px 30px;
+      cursor: pointer;
+      box-shadow: 0 4px 16px rgba(56, 189, 248, 0.28);
+      transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.08s ease;
+    }
+
+    .btn-primary:hover { background: var(--accent-hover); box-shadow: 0 6px 22px rgba(56, 189, 248, 0.42); }
+    .btn-primary:active { transform: translateY(1px); }
+
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%) translateY(10px);
+      background: #0f1b2e;
+      color: var(--text-primary);
+      border: 1px solid var(--border-accent);
+      border-radius: 8px;
+      padding: 9px 18px;
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.65);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 100;
+    }
+
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+
+  <div class="window-frame" role="dialog" aria-labelledby="win-title">
+
+    <header class="titlebar pywebview-drag-region">
+      <div class="titlebar-left">
+        <svg class="app-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"></path>
+          <line x1="16" y1="8" x2="2" y2="22"></line>
+          <line x1="17.5" y1="15" x2="9" y2="15"></line>
+        </svg>
+        <span id="win-title">Flow — Configurações do servidor</span>
+      </div>
+
+      <div class="win-controls">
+        <button class="win-btn" title="Minimizar" onclick="handleMinimize()">−</button>
+        <button class="win-btn close" title="Fechar" onclick="handleClose()">×</button>
+      </div>
+    </header>
+
+    <div class="window-body">
+
+      <nav class="tab-bar" role="tablist" aria-label="Configurações do servidor">
+        <button class="tab-btn active" role="tab" aria-selected="true" data-tab="input" onclick="switchTab('input')">
+          Input (Mouse e Teclado)
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="audio" onclick="switchTab('audio')">
+          Audio
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="clipboard" onclick="switchTab('clipboard')">
+          Clipboarding
+        </button>
+      </nav>
+
+      <div class="tab-panel-container">
+
+        <section id="pane-input" class="tab-pane active" role="tabpanel">
+          <div class="card">
+            <h2 class="card-title">Monitores deste host</h2>
+            <div id="monitors-summary" style="font-size: 13px; color: var(--text-primary);">
+              Detectando monitores...
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">Telas</h2>
+            <div class="controls-row">
+              <label for="screen-select" class="field-label">Tela para posicionar:</label>
+              <div class="select-wrap">
+                <select id="screen-select" class="select-input"></select>
+                <span class="select-arrow" aria-hidden="true"></span>
+              </div>
+              <button type="button" class="btn" onclick="toggleAddClientBar()">+ Adicionar Cliente</button>
+              <button type="button" class="btn btn-danger" onclick="removeSelectedClient()">Remover</button>
+            </div>
+
+            <div id="add-client-bar" class="add-client-bar">
+              <input id="new-client-name" type="text" class="text-input" placeholder="Nome do PC (ex: NOTEBOOK-LINUX)" />
+              <input id="new-client-ip" type="text" class="text-input" placeholder="IP opcional (ex: 192.168.15.125)" />
+              <button type="button" class="btn btn-sm" onclick="confirmAddClient()">Adicionar</button>
+              <button type="button" class="btn btn-sm btn-danger" onclick="toggleAddClientBar(false)">Cancelar</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">Posição das telas (3×6)</h2>
+            <div id="screen-grid" class="screen-grid" aria-label="Grade de posição das telas 3 por 6"></div>
+            <p class="grid-hint">Clique em uma célula vazia para posicionar • Arraste para mover/trocar • Botão direito limpa</p>
+          </div>
+        </section>
+
+        <section id="pane-audio" class="tab-pane" role="tabpanel">
+          <div class="card">
+            <div class="card-header-row">
+              <div>
+                <h2 class="card-title">Áudio dos clientes</h2>
+                <p class="card-desc">Controle de volume individual dos clientes conectados (cada cliente é um PC)</p>
+              </div>
+              <div class="controls-row">
+                <button type="button" class="btn btn-sm" onclick="setAllAudioMuted(false)">Ouvir todos</button>
+                <button type="button" class="btn btn-sm" onclick="setAllAudioMuted(true)">Silenciar todos</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="audio-client-list" class="client-list"></div>
+        </section>
+
+        <section id="pane-clipboard" class="tab-pane" role="tabpanel">
+          <div class="card">
+            <div class="card-header-row">
+              <div>
+                <h2 class="card-title">Sincronização de Clipboarding</h2>
+                <p class="card-desc">Gerencie a sincronização da área de transferência entre o Host e cada cliente</p>
+              </div>
+              <div class="controls-row">
+                <button type="button" class="btn btn-sm" onclick="setAllClipboard(true)">Ativar todos</button>
+                <button type="button" class="btn btn-sm" onclick="setAllClipboard(false)">Desativar todos</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="clipboard-client-list" class="client-list"></div>
+        </section>
+
+      </div>
+
+      <footer class="footer-bar">
+        <button type="button" class="btn-ghost" onclick="handleClose()">Fechar</button>
+        <button type="button" class="btn-primary" onclick="saveSettings()">Salvar</button>
+      </footer>
+
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const GRID_ROWS = 3;
+    const GRID_COLS = 6;
+    const TOTAL_CELLS = GRID_ROWS * GRID_COLS;
+
+    let HOST_ID = 'HOST';
+    let hostMonitorCount = 1;
+    let clients = [];
+    let grid = Array(TOTAL_CELLS).fill(null);
+    let draggedIndex = null;
+    let toastTimer = null;
+
+    function api() {
+      return window.pywebview && window.pywebview.api ? window.pywebview.api : null;
+    }
+
+    function showToast(message) {
+      const el = document.getElementById('toast');
+      el.textContent = message;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const isActive = btn.dataset.tab === tabName;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-selected', isActive);
+      });
+      document.querySelectorAll('.tab-pane').forEach(pane => {
+        pane.classList.toggle('active', pane.id === `pane-${tabName}`);
+      });
+    }
+
+    function getAllScreens() {
+      return [HOST_ID, ...clients.map(c => c.id)];
+    }
+
+    function renderScreenSelect(keepValue) {
+      const select = document.getElementById('screen-select');
+      const prev = keepValue || select.value || HOST_ID;
+      const screens = getAllScreens();
+      select.innerHTML = '';
+      screens.forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        select.appendChild(opt);
+      });
+      select.value = screens.includes(prev) ? prev : HOST_ID;
+    }
+
+    function renderGrid() {
+      const container = document.getElementById('screen-grid');
+      container.innerHTML = '';
+
+      grid.forEach((screenId, idx) => {
+        const cell = document.createElement('div');
+        cell.className = 'grid-cell';
+        cell.dataset.index = idx;
+
+        if (screenId) {
+          const isHost = screenId === HOST_ID;
+          cell.classList.add(isHost ? 'is-host' : 'is-client');
+          cell.draggable = true;
+
+          const nameEl = document.createElement('div');
+          nameEl.className = 'cell-name';
+          nameEl.textContent = screenId;
+
+          const subEl = document.createElement('div');
+          subEl.className = 'cell-sub';
+          subEl.textContent = isHost ? `HOST • ${hostMonitorCount} mon.` : 'CLIENTE';
+
+          cell.appendChild(nameEl);
+          cell.appendChild(subEl);
+
+          cell.addEventListener('dragstart', e => {
+            draggedIndex = idx;
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(idx));
+          });
+        }
+
+        cell.addEventListener('click', () => {
+          if (grid[idx] !== null) return;
+          const selected = document.getElementById('screen-select').value;
+          const existingIdx = grid.indexOf(selected);
+          if (existingIdx !== -1) grid[existingIdx] = null;
+          grid[idx] = selected;
+          renderGrid();
+          showToast(`${selected} posicionado`);
+        });
+
+        cell.addEventListener('contextmenu', e => {
+          e.preventDefault();
+          if (grid[idx] !== null) {
+            const removed = grid[idx];
+            grid[idx] = null;
+            renderGrid();
+            showToast(`${removed} removido da grade`);
+          }
+        });
+
+        cell.addEventListener('dragover', e => { e.preventDefault(); cell.classList.add('drag-over'); });
+        cell.addEventListener('dragleave', () => cell.classList.remove('drag-over'));
+        cell.addEventListener('drop', e => {
+          e.preventDefault();
+          cell.classList.remove('drag-over');
+          const fromIdx = draggedIndex !== null ? draggedIndex : Number(e.dataTransfer.getData('text/plain'));
+          draggedIndex = null;
+          if (Number.isNaN(fromIdx) || fromIdx === idx) return;
+          const temp = grid[idx];
+          grid[idx] = grid[fromIdx];
+          grid[fromIdx] = temp;
+          renderGrid();
+        });
+
+        container.appendChild(cell);
+      });
+    }
+
+    function toggleAddClientBar(forceState) {
+      const bar = document.getElementById('add-client-bar');
+      const shouldOpen = typeof forceState === 'boolean' ? forceState : !bar.classList.contains('open');
+      bar.classList.toggle('open', shouldOpen);
+      if (shouldOpen) {
+        document.getElementById('new-client-name').focus();
+      } else {
+        document.getElementById('new-client-name').value = '';
+        document.getElementById('new-client-ip').value = '';
+      }
+    }
+
+    function confirmAddClient() {
+      const nameInput = document.getElementById('new-client-name');
+      const ipInput = document.getElementById('new-client-ip');
+      const rawName = nameInput.value.trim().toUpperCase().replace(/\s+/g, '-');
+      const rawIp = ipInput.value.trim() || '—';
+
+      if (!rawName) { showToast('Informe o nome do cliente'); nameInput.focus(); return; }
+      if (rawName === HOST_ID || clients.some(c => c.id === rawName)) {
+        showToast('Esse PC já existe na lista'); nameInput.focus(); return;
+      }
+
+      clients.push({ id: rawName, ip: rawIp, volume: 80, muted: false, clipboardEnabled: true });
+      toggleAddClientBar(false);
+      renderAll(rawName);
+      showToast(`Cliente ${rawName} adicionado!`);
+    }
+
+    function removeSelectedClient() {
+      const selected = document.getElementById('screen-select').value;
+      if (selected === HOST_ID) { showToast('O Host não pode ser removido'); return; }
+      clients = clients.filter(c => c.id !== selected);
+      grid = grid.map(cell => (cell === selected ? null : cell));
+      renderAll(HOST_ID);
+      showToast(`Cliente ${selected} removido`);
+    }
+
+    function getSpeakerIcon(muted) {
+      if (muted) {
+        return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>`;
+      }
+      return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>`;
+    }
+
+    function renderAudioList() {
+      const container = document.getElementById('audio-client-list');
+      container.innerHTML = '';
+      if (clients.length === 0) {
+        container.innerHTML = `<div class="empty-msg">Nenhum cliente cadastrado. Adicione um cliente na aba "Input (Mouse e Teclado)".</div>`;
+        return;
+      }
+      clients.forEach((client, idx) => {
+        const effectivelyMuted = client.muted || client.volume === 0;
+        const row = document.createElement('div');
+        row.className = `client-row ${effectivelyMuted ? 'is-muted' : ''}`;
+        row.innerHTML = `
+          <div class="client-meta">
+            <div class="client-title-line">
+              <span class="status-dot ${effectivelyMuted ? 'off' : ''}"></span>
+              <span class="client-name">${client.id}</span>
+            </div>
+            <span class="ip-badge">${client.ip || '—'}</span>
+          </div>
+          <div class="audio-controls">
+            <div class="vu-meter" data-vu="${idx}" aria-hidden="true">
+              <span class="vu-bar"></span><span class="vu-bar"></span><span class="vu-bar"></span><span class="vu-bar"></span><span class="vu-bar"></span>
+            </div>
+            <button type="button" class="mute-btn ${effectivelyMuted ? 'muted' : ''}" title="${effectivelyMuted ? 'Ativar áudio' : 'Silenciar'}" onclick="toggleClientMute(${idx})">
+              ${getSpeakerIcon(effectivelyMuted)}
+            </button>
+            <div class="slider-wrap">
+              <input type="range" class="vol-slider" min="0" max="100" value="${client.muted ? 0 : client.volume}" oninput="updateClientVolume(${idx}, this.value)" />
+            </div>
+            <span class="vol-pct">${client.muted ? 0 : client.volume}%</span>
+          </div>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    function toggleClientMute(idx) { clients[idx].muted = !clients[idx].muted; renderAudioList(); }
+
+    function updateClientVolume(idx, value) {
+      const vol = Number(value);
+      clients[idx].volume = vol;
+      clients[idx].muted = vol === 0;
+      const pctEl = document.querySelectorAll('#audio-client-list .vol-pct')[idx];
+      if (pctEl) pctEl.textContent = `${vol}%`;
+      const row = document.querySelectorAll('#audio-client-list .client-row')[idx];
+      if (row) row.classList.toggle('is-muted', vol === 0);
+    }
+
+    function setAllAudioMuted(muted) {
+      clients.forEach(c => { c.muted = muted; if (!muted && c.volume === 0) c.volume = 70; });
+      renderAudioList();
+      showToast(muted ? 'Todos os clientes silenciados' : 'Áudio ativado para todos');
+    }
+
+    setInterval(() => {
+      document.querySelectorAll('.vu-meter').forEach(meter => {
+        const idx = Number(meter.dataset.vu);
+        const client = clients[idx];
+        const bars = meter.querySelectorAll('.vu-bar');
+        const active = client && !client.muted && client.volume > 0;
+        bars.forEach(bar => {
+          if (!active) { bar.style.height = '3px'; bar.style.background = '#475569'; }
+          else {
+            const h = Math.max(4, Math.round((Math.random() * 14 + 3) * (client.volume / 100)));
+            bar.style.height = `${h}px`;
+            bar.style.background = h > 13 ? '#7dd3fc' : '#38bdf8';
+          }
+        });
+      });
+    }, 180);
+
+    function renderClipboardList() {
+      const container = document.getElementById('clipboard-client-list');
+      container.innerHTML = '';
+      if (clients.length === 0) {
+        container.innerHTML = `<div class="empty-msg">Nenhum cliente cadastrado. Adicione um cliente na aba "Input (Mouse e Teclado)".</div>`;
+        return;
+      }
+      clients.forEach((client, idx) => {
+        const on = client.clipboardEnabled;
+        const row = document.createElement('div');
+        row.className = `client-row ${on ? '' : 'is-disabled'}`;
+        row.innerHTML = `
+          <div class="client-meta">
+            <div class="client-title-line">
+              <span class="status-dot ${on ? '' : 'off'}"></span>
+              <span class="client-name">${client.id}</span>
+            </div>
+            <span class="ip-badge">${client.ip || '—'}</span>
+          </div>
+          <div class="clip-controls">
+            <span class="state-pill ${on ? 'active' : ''}">${on ? 'Sincronização ativa' : 'Desativada'}</span>
+            <label class="switch" title="${on ? 'Desativar sincronização' : 'Ativar sincronização'}">
+              <input type="checkbox" ${on ? 'checked' : ''} onchange="toggleClientClipboard(${idx}, this.checked)" />
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+            </label>
+          </div>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    function toggleClientClipboard(idx, enabled) {
+      clients[idx].clipboardEnabled = enabled;
+      renderClipboardList();
+      showToast(`${clients[idx].id}: clipboard ${enabled ? 'ativado' : 'desativado'}`);
+    }
+
+    function setAllClipboard(enabled) {
+      clients.forEach(c => { c.clipboardEnabled = enabled; });
+      renderClipboardList();
+      showToast(enabled ? 'Sincronização ativada para todos' : 'Sincronização desativada para todos');
+    }
+
+    async function saveSettings() {
+      const gridMap = {};
+      grid.forEach((name, idx) => {
+        if (name) {
+          const r = Math.floor(idx / GRID_COLS);
+          const c = idx % GRID_COLS;
+          gridMap[`${r},${c}`] = name;
+        }
+      });
+
+      if (api()) {
+        const res = await api().save_server_settings({ input_grid: gridMap, clients });
+        if (res && res.ok) showToast('Configurações salvas! Reinicie o Host para aplicar a grade.');
+        else showToast((res && res.error) || 'Erro ao salvar');
+      } else {
+        showToast('Configurações salvas com sucesso!');
+      }
+    }
+
+    function handleMinimize() { if (api()) api().minimize_server_window(); }
+    function handleClose() { if (api()) api().close_server_window(); }
+
+    function renderAll(selectValue) {
+      renderScreenSelect(selectValue);
+      renderGrid();
+      renderAudioList();
+      renderClipboardList();
+    }
+
+    async function hydrate() {
+      if (!api()) { renderAll(HOST_ID); return; }
+      const data = await api().get_server_settings();
+      HOST_ID = data.host_id || 'HOST';
+      hostMonitorCount = (data.monitors && data.monitors.length) || 1;
+      const monText = (data.monitors || [])
+        .map(m => `#${m.index} ${m.width}×${m.height}${m.is_primary ? ' (Principal)' : ''}`)
+        .join(', ');
+      document.getElementById('monitors-summary').innerHTML =
+        `${hostMonitorCount} monitor(es) detectado(s): <span style="color: var(--accent-hover); font-family: var(--font-mono); font-size: 12.5px;">${monText}</span>`;
+
+      clients = data.clients || [];
+      grid = Array(TOTAL_CELLS).fill(null);
+      const gm = data.input_grid || {};
+      Object.entries(gm).forEach(([k, v]) => {
+        const [rs, cs] = k.split(',').map(Number);
+        if (!Number.isNaN(rs) && !Number.isNaN(cs) && rs >= 0 && rs < GRID_ROWS && cs >= 0 && cs < GRID_COLS) {
+          grid[rs * GRID_COLS + cs] = v;
+        }
+      });
+      renderAll(HOST_ID);
+    }
+
+    window.addEventListener('pywebviewready', hydrate);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') handleClose(); });
+  </script>
+</body>
+</html>

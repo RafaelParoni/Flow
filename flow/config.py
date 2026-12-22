@@ -56,6 +56,8 @@ class FlowConfig:
     # Grade 3x6 de telas: chave "linha,coluna" (ex.: "1,2") -> nome do PC
     input_grid: dict[str, str] = field(default_factory=dict)
     known_clients: list[str] = field(default_factory=list)
+    # Preferências por cliente: nome -> {"ip": str, "volume": int, "muted": bool, "clipboard_enabled": bool}
+    client_prefs: dict[str, dict] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.pc_name:
@@ -64,6 +66,8 @@ class FlowConfig:
             self.input_grid = {}
         if not isinstance(self.known_clients, list):
             self.known_clients = []
+        if not isinstance(self.client_prefs, dict):
+            self.client_prefs = {}
         if not self.input_grid:
             # Host começa no centro da grade 3x6 (linha 1, coluna 2)
             self.input_grid = {"1,2": self.pc_name}
