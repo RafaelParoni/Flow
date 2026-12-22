@@ -10,7 +10,7 @@ import struct
 from pathlib import Path
 from typing import Callable, Optional
 
-MAGIC = b"SYNC"
+MAGIC = b"FLOW"
 VERSION = 2
 
 TYPE_TEXT = 1

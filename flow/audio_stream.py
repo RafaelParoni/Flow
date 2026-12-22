@@ -8,7 +8,7 @@ import threading
 import time
 from typing import Optional
 
-from syncs.protocol import ProtocolError, recv_exact
+from flow.protocol import ProtocolError, recv_exact
 
 try:
     import pyaudiowpatch as pyaudio  # type: ignore[import-not-found]

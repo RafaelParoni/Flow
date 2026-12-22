@@ -16,7 +16,7 @@ Recursos:
   em lote (um único ``SendInput`` por lote, preservando a ordem mouse/teclado).
 - Backend plugável: ``SendInputBackend`` (padrão) ou um driver HID virtual (``VirtualHidBackend``).
 
-Teste manual:  python -m syncs.input_injector --mousekeys always
+Teste manual:  python -m flow.input_injector --mousekeys always
 """
 
 from __future__ import annotations
@@ -79,8 +79,8 @@ CURSOR_SUPPRESSED = 0x00000002
 THREAD_PRIORITY_HIGHEST = 2
 THREAD_PRIORITY_TIME_CRITICAL = 15
 
-# Marca colocada em dwExtraInfo para o Syncs reconhecer os próprios eventos injetados.
-SYNCS_INJECT_TAG = 0x53594E43  # "SYNC"
+# Marca colocada em dwExtraInfo para o Flow reconhecer os próprios eventos injetados.
+FLOW_INJECT_TAG = 0x464C4F57  # "FLOW"
 
 BUTTON_LEFT = 1
 BUTTON_RIGHT = 2
@@ -379,7 +379,7 @@ class SendInputBackend:
     """
     Backend padrão: monta um array de INPUT e entrega tudo num único ``SendInput`` atômico.
     Observação (UIPI): o Windows descarta silenciosamente eventos destinados a janelas de
-    processos elevados (ex.: Gerenciador de Tarefas) se o Syncs não estiver como administrador.
+    processos elevados (ex.: Gerenciador de Tarefas) se o Flow não estiver como administrador.
     """
 
     name = "SendInput"
@@ -396,7 +396,7 @@ class SendInputBackend:
             mouseData=data & 0xFFFFFFFF,
             dwFlags=flags,
             time=0,
-            dwExtraInfo=SYNCS_INJECT_TAG,
+            dwExtraInfo=FLOW_INJECT_TAG,
         )
         self._pending.append(inp)
 
@@ -424,7 +424,7 @@ class SendInputBackend:
             wScan=scan & 0xFFFF,
             dwFlags=flags,
             time=0,
-            dwExtraInfo=SYNCS_INJECT_TAG,
+            dwExtraInfo=FLOW_INJECT_TAG,
         )
         self._pending.append(inp)
 
@@ -546,7 +546,7 @@ class InputInjector:
     def start(self) -> None:
         if self.is_running:
             return
-        self._thread = threading.Thread(target=self._run, name="SyncsInputInjector", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="FlowInputInjector", daemon=True)
         self._thread.start()
 
     def stop(self, timeout: float = 2.0) -> None:

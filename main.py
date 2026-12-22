@@ -1,5 +1,5 @@
 """
-Syncs - Ponto de entrada principal (Host / Cliente).
+Flow - Ponto de entrada principal (Host / Cliente).
 
 Execute em cada computador:
     python main.py
@@ -13,10 +13,10 @@ import sys
 import time
 from typing import Optional
 
-from syncs.audio_stream import AudioReceiver, AudioSender
-from syncs.clipboard_hub import ClipboardClient, ClipboardHost
-from syncs.discovery import HostAnnouncer, HostListener, get_local_ipv4s
-from syncs.input_kvm import InputClient, InputHost
+from flow.audio_stream import AudioReceiver, AudioSender
+from flow.clipboard_hub import ClipboardClient, ClipboardHost
+from flow.discovery import HostAnnouncer, HostListener, get_local_ipv4s
+from flow.input_kvm import InputClient, InputHost
 
 DEFAULT_TCP_PORT = 50505
 DEFAULT_UDP_PORT = 50506
@@ -198,7 +198,7 @@ def main() -> int:
         return 1
 
     parser = argparse.ArgumentParser(
-        description="Syncs: Copiar/Colar multi-PC e streaming de áudio (Host + Clientes)."
+        description="Flow: Copiar/Colar multi-PC e streaming de áudio (Host + Clientes)."
     )
     parser.add_argument("--role", choices=["host", "client"], help="Define o modo (host ou client).")
     parser.add_argument("--host", help="IP do Host (usado no modo client).")
@@ -222,7 +222,7 @@ def main() -> int:
     args = parser.parse_args()
 
     local_ips = get_local_ipv4s()
-    print("=== Syncs ===")
+    print("=== Flow ===")
     print(f"Este PC: {socket.gethostname()} | IP(s): {', '.join(local_ips) if local_ips else 'desconhecido'}\n")
 
     role = args.role or _choose_role()

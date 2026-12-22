@@ -1,4 +1,4 @@
-"""LAN discovery for Syncs Hosts (UDP broadcast)."""
+"""LAN discovery for Flow Hosts (UDP broadcast)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import threading
 import time
 from typing import Callable, Optional
 
-DISCOVERY_MAGIC = "SYNCS_HOST_V2"
+DISCOVERY_MAGIC = "FLOW_HOST_V2"
 
 
 def get_local_ipv4s() -> list[str]:

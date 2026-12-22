@@ -1,4 +1,4 @@
-"""Automated tests for Syncs (protocol, multi-client clipboard hub, audio framing, clipboard)."""
+"""Automated tests for Flow (protocol, multi-client clipboard hub, audio framing, clipboard)."""
 
 from __future__ import annotations
 
@@ -13,11 +13,11 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
-from syncs.audio_stream import pack_audio_header, unpack_audio_header
-from syncs.clipboard_hub import ClipboardClient, ClipboardHost
-from syncs.clipboard_win import ClipboardError, get_sequence_number, read_clipboard, set_files, set_text
-from syncs.input_injector import INPUT, InputInjector, VirtualDesktop
-from syncs.input_kvm import (
+from flow.audio_stream import pack_audio_header, unpack_audio_header
+from flow.clipboard_hub import ClipboardClient, ClipboardHost
+from flow.clipboard_win import ClipboardError, get_sequence_number, read_clipboard, set_files, set_text
+from flow.input_injector import INPUT, InputInjector, VirtualDesktop
+from flow.input_kvm import (
     EV_ENTER,
     EV_KEY,
     EV_LEAVE,
@@ -36,7 +36,7 @@ from syncs.input_kvm import (
     unpack_input_event,
     unpack_input_hello,
 )
-from syncs.protocol import (
+from flow.protocol import (
     HEADER_STRUCT,
     MAGIC,
     ProtocolError,
@@ -212,7 +212,7 @@ class TestInputKvm(unittest.TestCase):
         host._screens.append(screen)
 
         try:
-            with mock.patch("syncs.input_kvm.user32.SetCursorPos"):
+            with mock.patch("flow.input_kvm.user32.SetCursorPos"):
                 # Move mouse to right edge of Host -> enters Client 1
                 suppress = host._handle_mouse_event(
                     WM_MOUSEMOVE, MSLLHOOKSTRUCT(pt=POINT(1919, 540))
@@ -421,7 +421,7 @@ class TestWindowsClipboard(unittest.TestCase):
         previous = read_clipboard()
         try:
             try:
-                seq1 = set_text("Syncs Teste")
+                seq1 = set_text("Flow Teste")
             except ClipboardError as exc:
                 self.skipTest(f"Escrita bloqueada pelo ambiente: {exc}")
                 return

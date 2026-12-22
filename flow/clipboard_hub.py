@@ -11,7 +11,7 @@ import time
 import uuid
 from typing import Optional
 
-from syncs.clipboard_win import (
+from flow.clipboard_win import (
     ClipboardError,
     get_sequence_number,
     read_clipboard,
@@ -19,7 +19,7 @@ from syncs.clipboard_win import (
     set_image_dib,
     set_text,
 )
-from syncs.protocol import (
+from flow.protocol import (
     ProtocolError,
     TYPE_FILES,
     TYPE_HELLO,
@@ -130,7 +130,7 @@ class ClipboardHost(_ClipboardWatcherMixin):
         self.node_id_bytes = self.node_uuid.bytes
         self.node_id_str = str(self.node_uuid)
 
-        self.recv_base_dir = Path(tempfile.gettempdir()) / "Syncs_Clipboard"
+        self.recv_base_dir = Path(tempfile.gettempdir()) / "Flow_Clipboard"
         self.recv_base_dir.mkdir(parents=True, exist_ok=True)
 
         self._stop_event = threading.Event()
@@ -300,7 +300,7 @@ class ClipboardClient(_ClipboardWatcherMixin):
         self.node_id_bytes = self.node_uuid.bytes
         self.hostname = socket.gethostname()
 
-        self.recv_base_dir = Path(tempfile.gettempdir()) / "Syncs_Clipboard"
+        self.recv_base_dir = Path(tempfile.gettempdir()) / "Flow_Clipboard"
         self.recv_base_dir.mkdir(parents=True, exist_ok=True)
 
         self._stop_event = threading.Event()

@@ -3,7 +3,7 @@ Compartilhamento de mouse e teclado estilo Input Leap (Host -> Clientes).
 
 Host:    captura mouse/teclado com hooks de baixo nível (WH_MOUSE_LL / WH_KEYBOARD_LL),
          decide em qual tela o cursor está e envia eventos pela rede.
-Cliente: recebe os eventos e os repassa ao InputInjector (syncs/input_injector.py), que
+Cliente: recebe os eventos e os repassa ao InputInjector (flow/input_injector.py), que
          injeta via SendInput numa thread dedicada e mantém o cursor nativo visível.
 """
 
@@ -18,13 +18,13 @@ import struct
 import threading
 from typing import Optional
 
-from syncs.input_injector import (
-    SYNCS_INJECT_TAG,
+from flow.input_injector import (
+    FLOW_INJECT_TAG,
     InputInjector,
     enable_dpi_awareness,
     get_virtual_desktop,
 )
-from syncs.protocol import ProtocolError, recv_exact
+from flow.protocol import ProtocolError, recv_exact
 
 enable_dpi_awareness()
 
@@ -434,8 +434,8 @@ class InputHost:
             self._kb_hook = None
 
     def _handle_mouse_event(self, wParam: int, info: MSLLHOOKSTRUCT) -> bool:
-        # Ignora eventos injetados pelo próprio Syncs.
-        if (info.flags & LLMHF_INJECTED) and info.dwExtraInfo == SYNCS_INJECT_TAG:
+        # Ignora eventos injetados pelo próprio Flow.
+        if (info.flags & LLMHF_INJECTED) and info.dwExtraInfo == FLOW_INJECT_TAG:
             return False
 
         with self._screens_lock:
@@ -561,7 +561,7 @@ class InputClient:
 
     def start(self) -> None:
         self.injector.start()
-        threading.Thread(target=self._loop, name="SyncsInputClientNet", daemon=True).start()
+        threading.Thread(target=self._loop, name="FlowInputClientNet", daemon=True).start()
 
     def stop(self) -> None:
         self._stop_event.set()

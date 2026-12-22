@@ -1,4 +1,4 @@
-# Syncs — Copiar/Colar Multi-PC e Áudio na Rede Local
+# Flow — Copiar/Colar Multi-PC, Áudio e Mouse/Teclado na Rede Local
 
 Programa em Python para Windows com arquitetura **Host + múltiplos Clientes** (sem limite de computadores) na mesma rede local:
 
@@ -9,14 +9,14 @@ Programa em Python para Windows com arquitetura **Host + múltiplos Clientes** (
 ## Estrutura do projeto
 
 - `main.py` — Ponto de entrada (`Host` ou `Cliente`).
-- `syncs/clipboard_hub.py` — Sincronização hub-and-spoke do Clipboard entre Host e múltiplos Clientes.
-- `syncs/clipboard_win.py` — Leitura e escrita nativa no Windows (`CF_UNICODETEXT`, `CF_DIB`, `CF_HDROP`).
-- `syncs/audio_stream.py` — Streaming de áudio WASAPI loopback (`Clientes -> Host`).
-- `syncs/input_kvm.py` — Captura de mouse/teclado no Host (hooks Win32) e protocolo de rede (`Host -> Clientes`).
-- `syncs/input_injector.py` — Injetor nativo no Cliente: `SendInput` absoluto em toda a área virtual (multi-monitor), movimento relativo opcional, thread dedicada de alta prioridade e cursor nativo visível sem mouse físico (MouseKeys, igual ao Input Leap).
-- `syncs/protocol.py` — Protocolo binário TCP para textos, imagens e arquivos/pastas.
-- `syncs/discovery.py` — Descoberta automática de Hosts na rede local via UDP.
-- `tests/test_syncs.py` — Testes automatizados.
+- `flow/clipboard_hub.py` — Sincronização hub-and-spoke do Clipboard entre Host e múltiplos Clientes.
+- `flow/clipboard_win.py` — Leitura e escrita nativa no Windows (`CF_UNICODETEXT`, `CF_DIB`, `CF_HDROP`).
+- `flow/audio_stream.py` — Streaming de áudio WASAPI loopback (`Clientes -> Host`).
+- `flow/input_kvm.py` — Captura de mouse/teclado no Host (hooks Win32) e protocolo de rede (`Host -> Clientes`).
+- `flow/input_injector.py` — Injetor nativo no Cliente: `SendInput` absoluto em toda a área virtual (multi-monitor), movimento relativo opcional, thread dedicada de alta prioridade e cursor nativo visível sem mouse físico (MouseKeys, igual ao Input Leap).
+- `flow/protocol.py` — Protocolo binário TCP para textos, imagens e arquivos/pastas.
+- `flow/discovery.py` — Descoberta automática de Hosts na rede local via UDP.
+- `tests/test_flow.py` — Testes automatizados.
 
 ## Instalação
 
@@ -67,10 +67,10 @@ python main.py
   ```
 - Autoteste do cursor nativo no próprio PC (desenha um círculo e mostra o estado do cursor):
   ```bash
-  python -m syncs.input_injector --mousekeys always
+  python -m flow.input_injector --mousekeys always
   ```
 
-> **Cursor no Cliente sem mouse físico:** enquanto o cursor do Host está na tela do Cliente, o Syncs liga temporariamente o *MouseKeys* do Windows (a mesma técnica do Input Leap) para o ponteiro nativo ser desenhado. Ele é restaurado ao sair da tela/encerrar. Enquanto ativo, com **NumLock desligado** o teclado numérico do Cliente move o mouse.
+> **Cursor no Cliente sem mouse físico:** enquanto o cursor do Host está na tela do Cliente, o Flow liga temporariamente o *MouseKeys* do Windows (a mesma técnica do Input Leap) para o ponteiro nativo ser desenhado. Ele é restaurado ao sair da tela/encerrar. Enquanto ativo, com **NumLock desligado** o teclado numérico do Cliente move o mouse.
 
 > **Firewall do Windows:** no computador **Host**, permita o acesso nas portas TCP `50505` (Clipboard), TCP `50507` (Áudio), TCP `50508` (Mouse/Teclado) e UDP `50506` (Descoberta).
 
