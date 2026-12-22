@@ -242,6 +242,9 @@ user32.SetProcessDPIAware.restype = wintypes.BOOL
 user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
 user32.SetCursorPos.restype = wintypes.BOOL
 
+user32.ShowCursor.argtypes = [wintypes.BOOL]
+user32.ShowCursor.restype = ctypes.c_int
+
 user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
 user32.SendInput.restype = wintypes.UINT
 
@@ -470,6 +473,23 @@ def pack_input_event(ev_type: int, a: int = 0, b: int = 0, c: int = 0, d: int = 
 def unpack_input_event(sock: socket.socket) -> tuple[int, int, int, int, int]:
     raw = recv_exact(sock, EVENT_STRUCT.size)
     return EVENT_STRUCT.unpack(raw)
+
+
+def _wake_hardware_cursor() -> None:
+    """Force Windows to render the hardware cursor even when no physical mouse is attached."""
+    for _ in range(16):
+        if user32.ShowCursor(True) >= 0:
+            break
+    inputs = (INPUT * 2)()
+    inputs[0].type = INPUT_MOUSE
+    inputs[0].union.mi = MOUSEINPUT(
+        dx=1, dy=1, mouseData=0, dwFlags=MOUSEEVENTF_MOVE, time=0, dwExtraInfo=0
+    )
+    inputs[1].type = INPUT_MOUSE
+    inputs[1].union.mi = MOUSEINPUT(
+        dx=-1, dy=-1, mouseData=0, dwFlags=MOUSEEVENTF_MOVE, time=0, dwExtraInfo=0
+    )
+    user32.SendInput(2, inputs, ctypes.sizeof(INPUT))
 
 
 def _inject_mouse_move_abs(x: int, y: int, screen_w: int, screen_h: int) -> None:
@@ -984,13 +1004,6 @@ class InputClient:
                 pass
 
     def _loop(self) -> None:
-        overlay = _CursorOverlay()
-        try:
-            self._run_client_loop(overlay)
-        finally:
-            overlay.close()
-
-    def _run_client_loop(self, overlay: _CursorOverlay) -> None:
         while not self._stop_event.is_set():
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             sock.settimeout(10.0)
@@ -1009,11 +1022,10 @@ class InputClient:
                     ev_type, a, b, c, d = unpack_input_event(sock)
                     if ev_type == EV_ENTER:
                         print(f"[INPUT] Cursor entrou na tela ({a}, {b})")
+                        _wake_hardware_cursor()
                         _inject_mouse_move_abs(a, b, w, h)
-                        overlay.move(a, b)
                     elif ev_type == EV_MOUSE_ABS:
                         _inject_mouse_move_abs(a, b, w, h)
-                        overlay.move(a, b)
                     elif ev_type == EV_MOUSE_BTN:
                         _inject_mouse_button(a, bool(b))
                     elif ev_type == EV_MOUSE_WHEEL:
@@ -1021,7 +1033,6 @@ class InputClient:
                     elif ev_type == EV_KEY:
                         _inject_key(a, b, bool(c), bool(d))
                     elif ev_type == EV_LEAVE:
-                        overlay.hide()
                         _inject_mouse_move_abs(0, h - 1, w, h)
             except (OSError, ProtocolError) as exc:
                 if not self._stop_event.is_set():
