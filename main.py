@@ -101,6 +101,7 @@ def run_host(
     input_port: int,
     enable_audio: bool,
     enable_input: bool,
+    relative_mouse: bool = False,
 ) -> int:
     clip_host = ClipboardHost(tcp_port=tcp_port)
     clip_host.start()
@@ -121,7 +122,7 @@ def run_host(
 
     input_host: Optional[InputHost] = None
     if enable_input:
-        input_host = InputHost(input_port=input_port)
+        input_host = InputHost(input_port=input_port, relative_mouse=relative_mouse)
         input_host.start()
 
     ips = get_local_ipv4s()
@@ -157,6 +158,7 @@ def run_client(
     input_port: int,
     enable_audio: bool,
     enable_input: bool,
+    mousekeys_mode: str = "always",
 ) -> int:
     clip_client = ClipboardClient(host_ip=host_ip, tcp_port=tcp_port)
     clip_client.start()
@@ -168,7 +170,9 @@ def run_client(
 
     input_client: Optional[InputClient] = None
     if enable_input:
-        input_client = InputClient(host_ip=host_ip, input_port=input_port)
+        input_client = InputClient(
+            host_ip=host_ip, input_port=input_port, mousekeys_mode=mousekeys_mode
+        )
         input_client.start()
 
     print(f"\n=== MODO CLIENTE ATIVO (Host: {host_ip}) ===")
@@ -204,6 +208,17 @@ def main() -> int:
     parser.add_argument("--input-port", type=int, default=DEFAULT_INPUT_PORT, help="Porta TCP de Mouse/Teclado.")
     parser.add_argument("--no-audio", action="store_true", help="Desativa o compartilhamento de áudio.")
     parser.add_argument("--no-input", action="store_true", help="Desativa o compartilhamento de mouse e teclado.")
+    parser.add_argument(
+        "--mousekeys",
+        choices=["always", "auto", "never"],
+        default="always",
+        help="(Cliente) Força o cursor nativo visível sem mouse físico via MouseKeys (padrão: always).",
+    )
+    parser.add_argument(
+        "--relative-mouse",
+        action="store_true",
+        help="(Host) Envia movimento relativo aos Clientes (útil para jogos/apps 3D).",
+    )
     args = parser.parse_args()
 
     local_ips = get_local_ipv4s()
@@ -222,6 +237,7 @@ def main() -> int:
             input_port=args.input_port,
             enable_audio=not args.no_audio,
             enable_input=not args.no_input,
+            relative_mouse=args.relative_mouse,
         )
 
     if args.host:
@@ -240,6 +256,7 @@ def main() -> int:
         input_port=args.input_port,
         enable_audio=not args.no_audio,
         enable_input=not args.no_input,
+        mousekeys_mode=args.mousekeys,
     )
 
 

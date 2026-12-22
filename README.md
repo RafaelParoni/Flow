@@ -12,7 +12,8 @@ Programa em Python para Windows com arquitetura **Host + múltiplos Clientes** (
 - `syncs/clipboard_hub.py` — Sincronização hub-and-spoke do Clipboard entre Host e múltiplos Clientes.
 - `syncs/clipboard_win.py` — Leitura e escrita nativa no Windows (`CF_UNICODETEXT`, `CF_DIB`, `CF_HDROP`).
 - `syncs/audio_stream.py` — Streaming de áudio WASAPI loopback (`Clientes -> Host`).
-- `syncs/input_kvm.py` — Compartilhamento de mouse e teclado via hooks Win32 + `SendInput` (`Host -> Clientes`).
+- `syncs/input_kvm.py` — Captura de mouse/teclado no Host (hooks Win32) e protocolo de rede (`Host -> Clientes`).
+- `syncs/input_injector.py` — Injetor nativo no Cliente: `SendInput` absoluto em toda a área virtual (multi-monitor), movimento relativo opcional, thread dedicada de alta prioridade e cursor nativo visível sem mouse físico (MouseKeys, igual ao Input Leap).
 - `syncs/protocol.py` — Protocolo binário TCP para textos, imagens e arquivos/pastas.
 - `syncs/discovery.py` — Descoberta automática de Hosts na rede local via UDP.
 - `tests/test_syncs.py` — Testes automatizados.
@@ -56,6 +57,20 @@ python main.py
   ```bash
   python main.py --no-input
   ```
+- Cliente sem mouse físico — controle de como o cursor nativo é mantido visível (`always` é o padrão):
+  ```bash
+  python main.py --role client --host 192.168.1.50 --mousekeys always
+  ```
+- Host enviando movimento relativo (jogos/apps 3D):
+  ```bash
+  python main.py --role host --relative-mouse
+  ```
+- Autoteste do cursor nativo no próprio PC (desenha um círculo e mostra o estado do cursor):
+  ```bash
+  python -m syncs.input_injector --mousekeys always
+  ```
+
+> **Cursor no Cliente sem mouse físico:** enquanto o cursor do Host está na tela do Cliente, o Syncs liga temporariamente o *MouseKeys* do Windows (a mesma técnica do Input Leap) para o ponteiro nativo ser desenhado. Ele é restaurado ao sair da tela/encerrar. Enquanto ativo, com **NumLock desligado** o teclado numérico do Cliente move o mouse.
 
 > **Firewall do Windows:** no computador **Host**, permita o acesso nas portas TCP `50505` (Clipboard), TCP `50507` (Áudio), TCP `50508` (Mouse/Teclado) e UDP `50506` (Descoberta).
 

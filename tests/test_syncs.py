@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
 import socket
 import tempfile
@@ -15,16 +16,19 @@ from unittest import mock
 from syncs.audio_stream import pack_audio_header, unpack_audio_header
 from syncs.clipboard_hub import ClipboardClient, ClipboardHost
 from syncs.clipboard_win import ClipboardError, get_sequence_number, read_clipboard, set_files, set_text
+from syncs.input_injector import INPUT, InputInjector, VirtualDesktop
 from syncs.input_kvm import (
     EV_ENTER,
     EV_KEY,
     EV_LEAVE,
     EV_MOUSE_ABS,
+    EV_MOUSE_REL,
     KBDLLHOOKSTRUCT,
     MSLLHOOKSTRUCT,
     POINT,
     WM_KEYDOWN,
     WM_MOUSEMOVE,
+    InputClient,
     InputHost,
     _RemoteScreen,
     pack_input_event,
@@ -197,6 +201,8 @@ class TestInputKvm(unittest.TestCase):
         srv.close()
 
         host = InputHost(input_port=0)
+        host._host_x = 0
+        host._host_y = 0
         host._host_w = 1920
         host._host_h = 1080
         host._center_x = 960
@@ -236,6 +242,98 @@ class TestInputKvm(unittest.TestCase):
         finally:
             screen.close()
             client_sock.close()
+
+
+class _RecordingBackend:
+    name = "Fake"
+
+    def __init__(self) -> None:
+        self.events: list[tuple] = []
+        self.flushes = 0
+
+    def move_absolute(self, nx: int, ny: int) -> None:
+        self.events.append(("abs", nx, ny))
+
+    def move_relative(self, dx: int, dy: int) -> None:
+        self.events.append(("rel", dx, dy))
+
+    def button(self, button: int, down: bool) -> None:
+        self.events.append(("btn", button, down))
+
+    def wheel(self, delta: int, horizontal: bool) -> None:
+        self.events.append(("wheel", delta, horizontal))
+
+    def key(self, vk: int, scan: int, extended: bool, down: bool) -> None:
+        self.events.append(("key", vk, down))
+
+    def flush(self) -> int:
+        self.flushes += 1
+        return 0
+
+
+class TestInputInjector(unittest.TestCase):
+    def test_input_struct_size_is_64bit_layout(self) -> None:
+        self.assertEqual(ctypes.sizeof(INPUT), 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28)
+
+    def test_virtual_desktop_normalization_multi_monitor(self) -> None:
+        # Monitor secundário à esquerda: área virtual começa em x=-1920
+        vd = VirtualDesktop(x=-1920, y=0, width=3840, height=1080)
+        self.assertEqual(vd.normalize(-1920, 0), (0, 0))
+        self.assertEqual(vd.normalize(1919, 1079), (65535, 65535))
+        self.assertEqual(vd.normalize(99999, -50), (65535, 0))  # clamp
+        mid_x, _ = vd.normalize(0, 0)  # canto do monitor principal
+        self.assertAlmostEqual(mid_x, 1920 * 65535 / 3839, delta=1)
+
+    def test_coalescing_order_and_release_on_leave(self) -> None:
+        backend = _RecordingBackend()
+        inj = InputInjector(backend=backend, mousekeys_mode="never")
+        # Enfileira antes de iniciar para garantir um único lote determinístico.
+        inj.enter(10, 10)
+        for i in range(20, 41, 10):
+            inj.move_absolute(i, i)
+        inj.button(1, True)
+        inj.move_relative(3, 0)
+        inj.move_relative(2, 1)
+        inj.key(65, 30, False, True)
+        inj.leave()
+        inj.start()
+        inj.stop()
+
+        vd = inj.desktop
+        norm = lambda x, y: vd.normalize(vd.x + x, vd.y + y)  # noqa: E731
+        ev = backend.events
+
+        # enter: posição + wake-up relativo (0,0 / +1 / -1) + reposicionamento
+        self.assertEqual(ev[0], ("abs", *norm(10, 10)))
+        self.assertEqual(ev[1:4], [("rel", 0, 0), ("rel", 1, 0), ("rel", -1, 0)])
+        self.assertEqual(ev[4], ("abs", *norm(10, 10)))
+        # 3 movimentos absolutos coalescidos em 1, antes do clique
+        self.assertEqual(ev[5], ("abs", *norm(40, 40)))
+        self.assertEqual(ev[6], ("btn", 1, True))
+        # relativos somados, antes da tecla
+        self.assertEqual(ev[7], ("rel", 5, 1))
+        self.assertEqual(ev[8], ("key", 65, True))
+        # leave: solta tecla e botão presos e estaciona no canto
+        self.assertIn(("key", 65, False), ev[9:11])
+        self.assertIn(("btn", 1, False), ev[9:11])
+        self.assertEqual(ev[11], ("abs", *norm(0, vd.height - 1)))
+        self.assertEqual(inj.wake_count, 1)
+
+    def test_client_dispatch_maps_protocol_to_injector(self) -> None:
+        backend = _RecordingBackend()
+        client = InputClient("127.0.0.1", input_port=0, mousekeys_mode="never")
+        client.injector = InputInjector(backend=backend, mousekeys_mode="never")
+        client._dispatch(EV_ENTER, 5, 5, 0, 0)
+        client._dispatch(EV_MOUSE_REL, 4, -2, 0, 0)
+        client._dispatch(EV_KEY, 66, 48, 0, 1)
+        client._dispatch(EV_KEY, 66, 48, 0, 0)
+        client._dispatch(EV_LEAVE, 0, 0, 0, 0)
+        client.injector.start()
+        client.injector.stop()
+        kinds = [e[0] for e in backend.events]
+        self.assertIn(("rel", 4, -2), backend.events)
+        self.assertEqual([e for e in backend.events if e[0] == "key"], [("key", 66, True), ("key", 66, False)])
+        self.assertEqual(kinds[0], "abs")
 
 
 class TestMultiClientClipboardHub(unittest.TestCase):
