@@ -1,0 +1,632 @@
+"""Base Input-Leap-style mouse & keyboard sharing (Host -> Clients) using Win32 hooks + SendInput."""
+
+from __future__ import annotations
+
+import ctypes
+from ctypes import wintypes
+import queue
+import socket
+import struct
+import threading
+import time
+from typing import Optional
+
+from syncs.protocol import ProtocolError, recv_exact
+
+# Win32 Constants
+WH_KEYBOARD_LL = 13
+WH_MOUSE_LL = 14
+
+WM_MOUSEMOVE = 0x0200
+WM_LBUTTONDOWN = 0x0201
+WM_LBUTTONUP = 0x0202
+WM_RBUTTONDOWN = 0x0204
+WM_RBUTTONUP = 0x0205
+WM_MBUTTONDOWN = 0x0207
+WM_MBUTTONUP = 0x0208
+WM_MOUSEWHEEL = 0x020A
+WM_XBUTTONDOWN = 0x020B
+WM_XBUTTONUP = 0x020C
+WM_MOUSEHWHEEL = 0x020E
+
+WM_KEYDOWN = 0x0100
+WM_KEYUP = 0x0101
+WM_SYSKEYDOWN = 0x0104
+WM_SYSKEYUP = 0x0105
+
+SM_CXSCREEN = 0
+SM_CYSCREEN = 1
+
+INPUT_MOUSE = 0
+INPUT_KEYBOARD = 1
+
+MOUSEEVENTF_LEFTDOWN = 0x0002
+MOUSEEVENTF_LEFTUP = 0x0004
+MOUSEEVENTF_RIGHTDOWN = 0x0008
+MOUSEEVENTF_RIGHTUP = 0x0010
+MOUSEEVENTF_MIDDLEDOWN = 0x0020
+MOUSEEVENTF_MIDDLEUP = 0x0040
+MOUSEEVENTF_XDOWN = 0x0080
+MOUSEEVENTF_XUP = 0x0100
+MOUSEEVENTF_WHEEL = 0x0800
+MOUSEEVENTF_HWHEEL = 0x1000
+
+KEYEVENTF_EXTENDEDKEY = 0x0001
+KEYEVENTF_KEYUP = 0x0002
+
+LLKHF_EXTENDED = 0x01
+VK_PAUSE = 0x13
+VK_SCROLL = 0x91
+
+# Wire protocol constants
+INPUT_MAGIC = b"SINPUT"
+HELLO_STRUCT = struct.Struct("!6sIIH")  # magic, screen_w, screen_h, name_len
+EVENT_STRUCT = struct.Struct("!Biiii")  # ev_type, a, b, c, d
+
+EV_MOUSE_ABS = 1   # a=x, b=y
+EV_MOUSE_BTN = 2   # a=button (1=L,2=R,3=M,4=X1,5=X2), b=is_down (1/0)
+EV_MOUSE_WHEEL = 3 # a=delta, b=is_horiz (0/1)
+EV_KEY = 4         # a=vk_code, b=scan_code, c=is_extended (0/1), d=is_down (1/0)
+EV_ENTER = 5       # a=x, b=y
+EV_LEAVE = 6       # cursor left this client
+
+
+# Win32 ctypes structures (64-bit safe)
+LRESULT = ctypes.c_ssize_t
+WPARAM = ctypes.c_size_t
+LPARAM = ctypes.c_ssize_t
+ULONG_PTR = ctypes.c_size_t
+
+
+class POINT(ctypes.Structure):
+    _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
+
+
+class MSLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [
+        ("pt", POINT),
+        ("mouseData", wintypes.DWORD),
+        ("flags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ULONG_PTR),
+    ]
+
+
+class KBDLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [
+        ("vkCode", wintypes.DWORD),
+        ("scanCode", wintypes.DWORD),
+        ("flags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ULONG_PTR),
+    ]
+
+
+class MOUSEINPUT(ctypes.Structure):
+    _fields_ = [
+        ("dx", wintypes.LONG),
+        ("dy", wintypes.LONG),
+        ("mouseData", wintypes.DWORD),
+        ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ULONG_PTR),
+    ]
+
+
+class KEYBDINPUT(ctypes.Structure):
+    _fields_ = [
+        ("wVk", wintypes.WORD),
+        ("wScan", wintypes.WORD),
+        ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ULONG_PTR),
+    ]
+
+
+class HARDWAREINPUT(ctypes.Structure):
+    _fields_ = [
+        ("uMsg", wintypes.DWORD),
+        ("wParamL", wintypes.WORD),
+        ("wParamH", wintypes.WORD),
+    ]
+
+
+class _INPUT_UNION(ctypes.Union):
+    _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT), ("hi", HARDWAREINPUT)]
+
+
+class INPUT(ctypes.Structure):
+    _fields_ = [("type", wintypes.DWORD), ("union", _INPUT_UNION)]
+
+
+HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, WPARAM, LPARAM)
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+user32.GetSystemMetrics.restype = ctypes.c_int
+
+user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
+user32.SetCursorPos.restype = wintypes.BOOL
+
+user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+user32.SendInput.restype = wintypes.UINT
+
+user32.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD]
+user32.SetWindowsHookExW.restype = wintypes.HHOOK
+
+user32.UnhookWindowsHookEx.argtypes = [wintypes.HHOOK]
+user32.UnhookWindowsHookEx.restype = wintypes.BOOL
+
+user32.CallNextHookEx.argtypes = [wintypes.HHOOK, ctypes.c_int, WPARAM, LPARAM]
+user32.CallNextHookEx.restype = LRESULT
+
+user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+user32.GetMessageW.restype = wintypes.BOOL
+
+user32.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
+user32.TranslateMessage.restype = wintypes.BOOL
+
+user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+user32.DispatchMessageW.restype = LRESULT
+
+user32.PostThreadMessageW.argtypes = [wintypes.DWORD, wintypes.UINT, WPARAM, LPARAM]
+user32.PostThreadMessageW.restype = wintypes.BOOL
+
+kernel32.GetCurrentThreadId.argtypes = []
+kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+
+
+def get_screen_size() -> tuple[int, int]:
+    w = max(1, int(user32.GetSystemMetrics(SM_CXSCREEN)))
+    h = max(1, int(user32.GetSystemMetrics(SM_CYSCREEN)))
+    return w, h
+
+
+def pack_input_hello(screen_w: int, screen_h: int, hostname: str) -> bytes:
+    name_bytes = hostname.encode("utf-8")[:65535]
+    return HELLO_STRUCT.pack(INPUT_MAGIC, screen_w, screen_h, len(name_bytes)) + name_bytes
+
+
+def unpack_input_hello(sock: socket.socket) -> tuple[int, int, str]:
+    raw = recv_exact(sock, HELLO_STRUCT.size)
+    magic, w, h, name_len = HELLO_STRUCT.unpack(raw)
+    if magic != INPUT_MAGIC:
+        raise ProtocolError(f"Cabeçalho de input inválido: {magic!r}")
+    name = recv_exact(sock, name_len).decode("utf-8", errors="replace") if name_len > 0 else ""
+    return max(1, w), max(1, h), name
+
+
+def pack_input_event(ev_type: int, a: int = 0, b: int = 0, c: int = 0, d: int = 0) -> bytes:
+    return EVENT_STRUCT.pack(ev_type, a, b, c, d)
+
+
+def unpack_input_event(sock: socket.socket) -> tuple[int, int, int, int, int]:
+    raw = recv_exact(sock, EVENT_STRUCT.size)
+    return EVENT_STRUCT.unpack(raw)
+
+
+def _inject_mouse_button(button: int, is_down: bool) -> None:
+    flags = 0
+    mouse_data = 0
+    if button == 1:
+        flags = MOUSEEVENTF_LEFTDOWN if is_down else MOUSEEVENTF_LEFTUP
+    elif button == 2:
+        flags = MOUSEEVENTF_RIGHTDOWN if is_down else MOUSEEVENTF_RIGHTUP
+    elif button == 3:
+        flags = MOUSEEVENTF_MIDDLEDOWN if is_down else MOUSEEVENTF_MIDDLEUP
+    elif button == 4:
+        flags = MOUSEEVENTF_XDOWN if is_down else MOUSEEVENTF_XUP
+        mouse_data = 1
+    elif button == 5:
+        flags = MOUSEEVENTF_XDOWN if is_down else MOUSEEVENTF_XUP
+        mouse_data = 2
+    if not flags:
+        return
+    inp = INPUT(type=INPUT_MOUSE)
+    inp.union.mi = MOUSEINPUT(dx=0, dy=0, mouseData=mouse_data, dwFlags=flags, time=0, dwExtraInfo=0)
+    user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+
+
+def _inject_mouse_wheel(delta: int, is_horiz: bool) -> None:
+    flags = MOUSEEVENTF_HWHEEL if is_horiz else MOUSEEVENTF_WHEEL
+    inp = INPUT(type=INPUT_MOUSE)
+    inp.union.mi = MOUSEINPUT(
+        dx=0, dy=0, mouseData=ctypes.c_uint32(delta).value, dwFlags=flags, time=0, dwExtraInfo=0
+    )
+    user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+
+
+def _inject_key(vk_code: int, scan_code: int, is_extended: bool, is_down: bool) -> None:
+    flags = 0
+    if is_extended:
+        flags |= KEYEVENTF_EXTENDEDKEY
+    if not is_down:
+        flags |= KEYEVENTF_KEYUP
+    inp = INPUT(type=INPUT_KEYBOARD)
+    inp.union.ki = KEYBDINPUT(
+        wVk=vk_code & 0xFFFF,
+        wScan=scan_code & 0xFFFF,
+        dwFlags=flags,
+        time=0,
+        dwExtraInfo=0,
+    )
+    user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+
+
+class _RemoteScreen:
+    """Represents a connected Client screen arranged to the right of the Host."""
+
+    def __init__(
+        self, sock: socket.socket, ip: str, hostname: str, width: int, height: int
+    ) -> None:
+        self.sock = sock
+        self.ip = ip
+        self.hostname = hostname or ip
+        self.width = width
+        self.height = height
+        self.send_queue: queue.SimpleQueue[Optional[bytes]] = queue.SimpleQueue()
+        self.alive = True
+        threading.Thread(target=self._writer_loop, daemon=True).start()
+
+    def enqueue(self, payload: bytes) -> None:
+        if self.alive:
+            self.send_queue.put(payload)
+
+    def close(self) -> None:
+        self.alive = False
+        self.send_queue.put(None)
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
+    def _writer_loop(self) -> None:
+        try:
+            while self.alive:
+                data = self.send_queue.get()
+                if data is None:
+                    break
+                self.sock.sendall(data)
+        except OSError:
+            pass
+        finally:
+            self.alive = False
+
+
+class InputHost:
+    """
+    Runs on the Host: captures local mouse & keyboard via Win32 low-level hooks.
+    Moving the mouse past the right edge switches control to Client 1 (then Client 2, ...).
+    Moving back past the left edge returns control to the previous screen / Host.
+    Press ScrollLock or Pause at any time to immediately return control to the Host.
+    """
+
+    def __init__(self, input_port: int = 50508) -> None:
+        self.input_port = input_port
+        self._stop_event = threading.Event()
+        self._server_sock: Optional[socket.socket] = None
+
+        self._screens_lock = threading.Lock()
+        self._screens: list[_RemoteScreen] = []
+        # -1 = Host local; >= 0 = index into self._screens
+        self._active_idx: int = -1
+        self._remote_x: int = 0
+        self._remote_y: int = 0
+
+        self._host_w, self._host_h = get_screen_size()
+        self._center_x = self._host_w // 2
+        self._center_y = self._host_h // 2
+
+        self._hook_thread_id: Optional[int] = None
+        self._mouse_hook = None
+        self._kb_hook = None
+
+    def start(self) -> None:
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        srv.bind(("0.0.0.0", self.input_port))
+        srv.listen(16)
+        srv.settimeout(1.0)
+        self._server_sock = srv
+
+        threading.Thread(target=self._accept_loop, daemon=True).start()
+        threading.Thread(target=self._hook_loop, daemon=True).start()
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        if self._hook_thread_id:
+            # WM_QUIT = 0x0012
+            user32.PostThreadMessageW(self._hook_thread_id, 0x0012, 0, 0)
+        if self._server_sock:
+            try:
+                self._server_sock.close()
+            except OSError:
+                pass
+        with self._screens_lock:
+            for s in self._screens:
+                s.close()
+            self._screens.clear()
+            self._active_idx = -1
+
+    def _accept_loop(self) -> None:
+        assert self._server_sock is not None
+        while not self._stop_event.is_set():
+            try:
+                conn, addr = self._server_sock.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            threading.Thread(
+                target=self._handle_client,
+                args=(conn, addr),
+                daemon=True,
+            ).start()
+
+    def _handle_client(self, conn: socket.socket, addr: tuple[str, int]) -> None:
+        ip = addr[0]
+        screen: Optional[_RemoteScreen] = None
+        try:
+            conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            conn.settimeout(10.0)
+            w, h, name = unpack_input_hello(conn)
+            conn.settimeout(None)
+
+            screen = _RemoteScreen(conn, ip, name, w, h)
+            with self._screens_lock:
+                self._screens.append(screen)
+                idx = len(self._screens)
+            print(
+                f"[INPUT] Tela Cliente #{idx} conectada: {screen.hostname} ({ip}) [{w}x{h}] "
+                f"(mova o mouse para a borda direita para entrar)"
+            )
+
+            # Wait until client disconnects
+            while not self._stop_event.is_set() and screen.alive:
+                chunk = conn.recv(64)
+                if not chunk:
+                    break
+        except (OSError, ProtocolError):
+            pass
+        finally:
+            if screen is not None:
+                screen.close()
+                with self._screens_lock:
+                    if screen in self._screens:
+                        removed_idx = self._screens.index(screen)
+                        self._screens.remove(screen)
+                        if self._active_idx == removed_idx:
+                            self._active_idx = -1
+                            print("[INPUT] Cliente ativo desconectou. Controle voltou ao Host.")
+                        elif self._active_idx > removed_idx:
+                            self._active_idx -= 1
+                print(f"[INPUT] Tela Cliente desconectada: {screen.hostname} ({ip})")
+            else:
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+
+    def _switch_to_host(self, entry_x: int, entry_y: int) -> None:
+        self._active_idx = -1
+        clamped_x = max(0, min(self._host_w - 2, entry_x))
+        clamped_y = max(0, min(self._host_h - 1, entry_y))
+        user32.SetCursorPos(clamped_x, clamped_y)
+        print("[INPUT] Controle retornou para o Host")
+
+    def _switch_to_client(self, idx: int, entry_x: int, entry_y: int) -> None:
+        screen = self._screens[idx]
+        self._active_idx = idx
+        self._remote_x = max(0, min(screen.width - 1, entry_x))
+        self._remote_y = max(0, min(screen.height - 1, entry_y))
+        screen.enqueue(pack_input_event(EV_ENTER, self._remote_x, self._remote_y))
+        # Park Host cursor at center so relative deltas never hit Host screen edges
+        user32.SetCursorPos(self._center_x, self._center_y)
+        print(f"[INPUT] Mouse/Teclado no Cliente #{idx + 1}: {screen.hostname}")
+
+    def _hook_loop(self) -> None:
+        self._hook_thread_id = kernel32.GetCurrentThreadId()
+
+        def mouse_proc(nCode: int, wParam: int, lParam: int) -> int:
+            if nCode >= 0:
+                info = ctypes.cast(lParam, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
+                if self._handle_mouse_event(wParam, info):
+                    return 1
+            return user32.CallNextHookEx(self._mouse_hook, nCode, wParam, lParam)
+
+        def kb_proc(nCode: int, wParam: int, lParam: int) -> int:
+            if nCode >= 0:
+                info = ctypes.cast(lParam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
+                if self._handle_key_event(wParam, info):
+                    return 1
+            return user32.CallNextHookEx(self._kb_hook, nCode, wParam, lParam)
+
+        mouse_cb = HOOKPROC(mouse_proc)
+        kb_cb = HOOKPROC(kb_proc)
+
+        self._mouse_hook = user32.SetWindowsHookExW(WH_MOUSE_LL, mouse_cb, None, 0)
+        self._kb_hook = user32.SetWindowsHookExW(WH_KEYBOARD_LL, kb_cb, None, 0)
+
+        msg = wintypes.MSG()
+        while not self._stop_event.is_set():
+            ret = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
+            if ret <= 0:
+                break
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+
+        if self._mouse_hook:
+            user32.UnhookWindowsHookEx(self._mouse_hook)
+            self._mouse_hook = None
+        if self._kb_hook:
+            user32.UnhookWindowsHookEx(self._kb_hook)
+            self._kb_hook = None
+
+    def _handle_mouse_event(self, wParam: int, info: MSLLHOOKSTRUCT) -> bool:
+        with self._screens_lock:
+            if not self._screens:
+                self._active_idx = -1
+                return False
+
+            if self._active_idx == -1:
+                # Currently on Host: check right-edge transition
+                if wParam == WM_MOUSEMOVE and info.pt.x >= self._host_w - 1:
+                    first = self._screens[0]
+                    ratio_y = info.pt.y / max(1, self._host_h)
+                    entry_y = int(ratio_y * first.height)
+                    self._switch_to_client(0, 2, entry_y)
+                    return True
+                return False
+
+            # Currently controlling a Client
+            if self._active_idx >= len(self._screens):
+                self._switch_to_host(self._center_x, self._center_y)
+                return False
+
+            screen = self._screens[self._active_idx]
+
+            if wParam == WM_MOUSEMOVE:
+                dx = info.pt.x - self._center_x
+                dy = info.pt.y - self._center_y
+                if dx == 0 and dy == 0:
+                    return True
+
+                new_x = self._remote_x + dx
+                new_y = max(0, min(screen.height - 1, self._remote_y + dy))
+
+                # Left edge -> move back left (to Host or previous Client)
+                if new_x < 0:
+                    ratio_y = new_y / max(1, screen.height)
+                    screen.enqueue(pack_input_event(EV_LEAVE))
+                    if self._active_idx == 0:
+                        self._switch_to_host(self._host_w - 4, int(ratio_y * self._host_h))
+                    else:
+                        prev_screen = self._screens[self._active_idx - 1]
+                        self._switch_to_client(
+                            self._active_idx - 1,
+                            prev_screen.width - 3,
+                            int(ratio_y * prev_screen.height),
+                        )
+                    return True
+
+                # Right edge -> move to next Client if available, else clamp
+                if new_x >= screen.width:
+                    if self._active_idx + 1 < len(self._screens):
+                        ratio_y = new_y / max(1, screen.height)
+                        screen.enqueue(pack_input_event(EV_LEAVE))
+                        next_screen = self._screens[self._active_idx + 1]
+                        self._switch_to_client(
+                            self._active_idx + 1, 2, int(ratio_y * next_screen.height)
+                        )
+                        return True
+                    new_x = screen.width - 1
+
+                self._remote_x = new_x
+                self._remote_y = new_y
+                screen.enqueue(pack_input_event(EV_MOUSE_ABS, new_x, new_y))
+                return True
+
+            if wParam in (WM_LBUTTONDOWN, WM_LBUTTONUP):
+                screen.enqueue(pack_input_event(EV_MOUSE_BTN, 1, 1 if wParam == WM_LBUTTONDOWN else 0))
+                return True
+            if wParam in (WM_RBUTTONDOWN, WM_RBUTTONUP):
+                screen.enqueue(pack_input_event(EV_MOUSE_BTN, 2, 1 if wParam == WM_RBUTTONDOWN else 0))
+                return True
+            if wParam in (WM_MBUTTONDOWN, WM_MBUTTONUP):
+                screen.enqueue(pack_input_event(EV_MOUSE_BTN, 3, 1 if wParam == WM_MBUTTONDOWN else 0))
+                return True
+            if wParam in (WM_XBUTTONDOWN, WM_XBUTTONUP):
+                xbtn = (info.mouseData >> 16) & 0xFFFF
+                btn_id = 4 if xbtn == 1 else 5
+                screen.enqueue(
+                    pack_input_event(EV_MOUSE_BTN, btn_id, 1 if wParam == WM_XBUTTONDOWN else 0)
+                )
+                return True
+            if wParam in (WM_MOUSEWHEEL, WM_MOUSEHWHEEL):
+                delta = ctypes.c_int16((info.mouseData >> 16) & 0xFFFF).value
+                screen.enqueue(
+                    pack_input_event(EV_MOUSE_WHEEL, delta, 1 if wParam == WM_MOUSEHWHEEL else 0)
+                )
+                return True
+
+            return True
+
+    def _handle_key_event(self, wParam: int, info: KBDLLHOOKSTRUCT) -> bool:
+        with self._screens_lock:
+            if self._active_idx == -1 or self._active_idx >= len(self._screens):
+                return False
+
+            # Emergency return to Host: Pause or ScrollLock
+            if wParam in (WM_KEYDOWN, WM_SYSKEYDOWN) and info.vkCode in (VK_PAUSE, VK_SCROLL):
+                self._screens[self._active_idx].enqueue(pack_input_event(EV_LEAVE))
+                self._switch_to_host(self._center_x, self._center_y)
+                return True
+
+            is_down = 1 if wParam in (WM_KEYDOWN, WM_SYSKEYDOWN) else 0
+            is_ext = 1 if (info.flags & LLKHF_EXTENDED) else 0
+            self._screens[self._active_idx].enqueue(
+                pack_input_event(EV_KEY, info.vkCode, info.scanCode, is_ext, is_down)
+            )
+            return True
+
+
+class InputClient:
+    """Runs on a Client: connects to Host and injects received mouse & keyboard events."""
+
+    def __init__(self, host_ip: str, input_port: int = 50508) -> None:
+        self.host_ip = host_ip
+        self.input_port = input_port
+        self.hostname = socket.gethostname()
+        self._stop_event = threading.Event()
+        self._sock: Optional[socket.socket] = None
+
+    def start(self) -> None:
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        if self._sock:
+            try:
+                self._sock.close()
+            except OSError:
+                pass
+
+    def _loop(self) -> None:
+        while not self._stop_event.is_set():
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.settimeout(10.0)
+            try:
+                sock.connect((self.host_ip, self.input_port))
+                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                sock.settimeout(None)
+                self._sock = sock
+
+                w, h = get_screen_size()
+                sock.sendall(pack_input_hello(w, h, self.hostname))
+                print(f"[INPUT] Conectado ao Host {self.host_ip}:{self.input_port} (tela {w}x{h})")
+
+                while not self._stop_event.is_set():
+                    ev_type, a, b, c, d = unpack_input_event(sock)
+                    if ev_type in (EV_MOUSE_ABS, EV_ENTER):
+                        user32.SetCursorPos(a, b)
+                    elif ev_type == EV_MOUSE_BTN:
+                        _inject_mouse_button(a, bool(b))
+                    elif ev_type == EV_MOUSE_WHEEL:
+                        _inject_mouse_wheel(a, bool(b))
+                    elif ev_type == EV_KEY:
+                        _inject_key(a, b, bool(c), bool(d))
+                    elif ev_type == EV_LEAVE:
+                        pass
+            except (OSError, ProtocolError) as exc:
+                if not self._stop_event.is_set():
+                    print(f"[INPUT] Conexão com Host perdida ({exc}). Reconectando em 3s...")
+            finally:
+                if self._sock is sock:
+                    self._sock = None
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+                self._stop_event.wait(3.0)

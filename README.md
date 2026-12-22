@@ -4,6 +4,7 @@ Programa em Python para Windows com arquitetura **Host + múltiplos Clientes** (
 
 - **Área de transferência (Clipboard) multi-PC:** tudo que for copiado (`Ctrl+C`) em **qualquer** computador (Host ou Cliente) — texto, imagem, arquivo ou pasta — é sincronizado automaticamente com o Host e todos os outros Clientes conectados.
 - **Ouvir o alto-falante dos Clientes (Áudio):** o **Host** recebe e reproduz em tempo real o som que está tocando nos alto-falantes dos **Clientes** (captura via WASAPI Loopback).
+- **Mouse e Teclado compartilhados (estilo Input Leap — base):** o **Host** controla os **Clientes** como se fossem telas extras à direita. Ao levar o mouse até a borda direita do Host, o cursor e o teclado passam para o Cliente #1 (e dele para o Cliente #2, etc.); voltando pela borda esquerda (ou apertando `ScrollLock` / `Pause`), o controle volta ao Host.
 
 ## Estrutura do projeto
 
@@ -11,6 +12,7 @@ Programa em Python para Windows com arquitetura **Host + múltiplos Clientes** (
 - `syncs/clipboard_hub.py` — Sincronização hub-and-spoke do Clipboard entre Host e múltiplos Clientes.
 - `syncs/clipboard_win.py` — Leitura e escrita nativa no Windows (`CF_UNICODETEXT`, `CF_DIB`, `CF_HDROP`).
 - `syncs/audio_stream.py` — Streaming de áudio WASAPI loopback (`Clientes -> Host`).
+- `syncs/input_kvm.py` — Compartilhamento de mouse e teclado via hooks Win32 + `SendInput` (`Host -> Clientes`).
 - `syncs/protocol.py` — Protocolo binário TCP para textos, imagens e arquivos/pastas.
 - `syncs/discovery.py` — Descoberta automática de Hosts na rede local via UDP.
 - `tests/test_syncs.py` — Testes automatizados.
@@ -50,8 +52,12 @@ python main.py
   ```bash
   python main.py --no-audio
   ```
+- Desativar compartilhamento de mouse/teclado:
+  ```bash
+  python main.py --no-input
+  ```
 
-> **Firewall do Windows:** no computador **Host**, permita o acesso nas portas TCP `50505` (Clipboard), TCP `50507` (Áudio) e UDP `50506` (Descoberta).
+> **Firewall do Windows:** no computador **Host**, permita o acesso nas portas TCP `50505` (Clipboard), TCP `50507` (Áudio), TCP `50508` (Mouse/Teclado) e UDP `50506` (Descoberta).
 
 ## Testes
 

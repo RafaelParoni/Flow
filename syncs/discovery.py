@@ -33,11 +33,13 @@ class HostAnnouncer:
         tcp_port: int,
         audio_port: int,
         udp_port: int = 50506,
+        input_port: int = 50508,
     ) -> None:
         self.node_id = node_id
         self.tcp_port = tcp_port
         self.audio_port = audio_port
         self.udp_port = udp_port
+        self.input_port = input_port
         self.hostname = socket.gethostname()
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -57,6 +59,7 @@ class HostAnnouncer:
                 "hostname": self.hostname,
                 "tcp_port": self.tcp_port,
                 "audio_port": self.audio_port,
+                "input_port": self.input_port,
             }
         ).encode("utf-8")
 

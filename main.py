@@ -16,10 +16,12 @@ from typing import Optional
 from syncs.audio_stream import AudioReceiver, AudioSender
 from syncs.clipboard_hub import ClipboardClient, ClipboardHost
 from syncs.discovery import HostAnnouncer, HostListener, get_local_ipv4s
+from syncs.input_kvm import InputClient, InputHost
 
 DEFAULT_TCP_PORT = 50505
 DEFAULT_UDP_PORT = 50506
 DEFAULT_AUDIO_PORT = 50507
+DEFAULT_INPUT_PORT = 50508
 
 
 def parse_host_arg(raw: str, default_port: int) -> tuple[str, int]:
@@ -92,7 +94,14 @@ def _prompt_for_host(
         listener.stop()
 
 
-def run_host(tcp_port: int, udp_port: int, audio_port: int, enable_audio: bool) -> int:
+def run_host(
+    tcp_port: int,
+    udp_port: int,
+    audio_port: int,
+    input_port: int,
+    enable_audio: bool,
+    enable_input: bool,
+) -> int:
     clip_host = ClipboardHost(tcp_port=tcp_port)
     clip_host.start()
 
@@ -101,6 +110,7 @@ def run_host(tcp_port: int, udp_port: int, audio_port: int, enable_audio: bool) 
         tcp_port=tcp_port,
         audio_port=audio_port,
         udp_port=udp_port,
+        input_port=input_port,
     )
     announcer.start()
 
@@ -109,10 +119,20 @@ def run_host(tcp_port: int, udp_port: int, audio_port: int, enable_audio: bool) 
         audio_recv = AudioReceiver(audio_port=audio_port)
         audio_recv.start()
 
+    input_host: Optional[InputHost] = None
+    if enable_input:
+        input_host = InputHost(input_port=input_port)
+        input_host.start()
+
     ips = get_local_ipv4s()
     print("\n=== MODO HOST ATIVO ===")
     print(f"IP(s) para os Clientes conectarem: {', '.join(ips) if ips else 'desconhecido'}")
-    print(f"Portas: Clipboard TCP={tcp_port} | Descoberta UDP={udp_port} | Áudio TCP={audio_port}")
+    print(
+        f"Portas: Clipboard TCP={tcp_port} | Descoberta UDP={udp_port} | "
+        f"Áudio TCP={audio_port} | Mouse/Teclado TCP={input_port}"
+    )
+    if enable_input:
+        print("Dica Mouse/Teclado: leve o mouse até a borda DIREITA para entrar no Cliente (ScrollLock/Pause volta ao Host).")
     print("Aguardando Clientes... Pressione Ctrl+C para encerrar.\n")
 
     try:
@@ -121,6 +141,8 @@ def run_host(tcp_port: int, udp_port: int, audio_port: int, enable_audio: bool) 
     except KeyboardInterrupt:
         print("\nEncerrando Host...")
     finally:
+        if input_host:
+            input_host.stop()
         if audio_recv:
             audio_recv.stop()
         announcer.stop()
@@ -129,7 +151,12 @@ def run_host(tcp_port: int, udp_port: int, audio_port: int, enable_audio: bool) 
 
 
 def run_client(
-    host_ip: str, tcp_port: int, audio_port: int, enable_audio: bool
+    host_ip: str,
+    tcp_port: int,
+    audio_port: int,
+    input_port: int,
+    enable_audio: bool,
+    enable_input: bool,
 ) -> int:
     clip_client = ClipboardClient(host_ip=host_ip, tcp_port=tcp_port)
     clip_client.start()
@@ -138,6 +165,11 @@ def run_client(
     if enable_audio:
         audio_sender = AudioSender(host_ip=host_ip, audio_port=audio_port)
         audio_sender.start()
+
+    input_client: Optional[InputClient] = None
+    if enable_input:
+        input_client = InputClient(host_ip=host_ip, input_port=input_port)
+        input_client.start()
 
     print(f"\n=== MODO CLIENTE ATIVO (Host: {host_ip}) ===")
     print("Copie texto, imagem, arquivos ou pastas (Ctrl+C). Pressione Ctrl+C para sair.\n")
@@ -148,6 +180,8 @@ def run_client(
     except KeyboardInterrupt:
         print("\nEncerrando Cliente...")
     finally:
+        if input_client:
+            input_client.stop()
         if audio_sender:
             audio_sender.stop()
         clip_client.stop()
@@ -167,7 +201,9 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=DEFAULT_TCP_PORT, help="Porta TCP do Clipboard.")
     parser.add_argument("--udp-port", type=int, default=DEFAULT_UDP_PORT, help="Porta UDP de descoberta.")
     parser.add_argument("--audio-port", type=int, default=DEFAULT_AUDIO_PORT, help="Porta TCP do Áudio.")
+    parser.add_argument("--input-port", type=int, default=DEFAULT_INPUT_PORT, help="Porta TCP de Mouse/Teclado.")
     parser.add_argument("--no-audio", action="store_true", help="Desativa o compartilhamento de áudio.")
+    parser.add_argument("--no-input", action="store_true", help="Desativa o compartilhamento de mouse e teclado.")
     args = parser.parse_args()
 
     local_ips = get_local_ipv4s()
@@ -183,7 +219,9 @@ def main() -> int:
             tcp_port=args.port,
             udp_port=args.udp_port,
             audio_port=args.audio_port,
+            input_port=args.input_port,
             enable_audio=not args.no_audio,
+            enable_input=not args.no_input,
         )
 
     if args.host:
@@ -199,7 +237,9 @@ def main() -> int:
         host_ip=host_ip,
         tcp_port=tcp_port,
         audio_port=audio_port,
+        input_port=args.input_port,
         enable_audio=not args.no_audio,
+        enable_input=not args.no_input,
     )
 
 

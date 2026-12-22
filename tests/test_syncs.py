@@ -15,6 +15,23 @@ from unittest import mock
 from syncs.audio_stream import pack_audio_header, unpack_audio_header
 from syncs.clipboard_hub import ClipboardClient, ClipboardHost
 from syncs.clipboard_win import ClipboardError, get_sequence_number, read_clipboard, set_files, set_text
+from syncs.input_kvm import (
+    EV_ENTER,
+    EV_KEY,
+    EV_LEAVE,
+    EV_MOUSE_ABS,
+    KBDLLHOOKSTRUCT,
+    MSLLHOOKSTRUCT,
+    POINT,
+    WM_KEYDOWN,
+    WM_MOUSEMOVE,
+    InputHost,
+    _RemoteScreen,
+    pack_input_event,
+    pack_input_hello,
+    unpack_input_event,
+    unpack_input_hello,
+)
 from syncs.protocol import (
     HEADER_STRUCT,
     MAGIC,
@@ -143,6 +160,82 @@ class TestAudioHeader(unittest.TestCase):
         conn.close()
 
         self.assertEqual((rate, ch, width, name), (48000, 2, 2, "CLIENTE-SALA"))
+
+
+class TestInputKvm(unittest.TestCase):
+    def test_input_hello_and_event_roundtrip(self) -> None:
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        port = srv.getsockname()[1]
+
+        client = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        client.connect(("127.0.0.1", port))
+        conn, _ = srv.accept()
+        srv.close()
+
+        client.sendall(pack_input_hello(1920, 1080, "PC-SEM-MOUSE"))
+        w, h, name = unpack_input_hello(conn)
+        self.assertEqual((w, h, name), (1920, 1080, "PC-SEM-MOUSE"))
+
+        conn.sendall(pack_input_event(EV_MOUSE_ABS, 500, 300))
+        ev = unpack_input_event(client)
+        self.assertEqual(ev, (EV_MOUSE_ABS, 500, 300, 0, 0))
+
+        client.close()
+        conn.close()
+
+    def test_host_screen_edge_switching_and_keyboard_follow(self) -> None:
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        port = srv.getsockname()[1]
+
+        client_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        client_sock.connect(("127.0.0.1", port))
+        conn, _ = srv.accept()
+        srv.close()
+
+        host = InputHost(input_port=0)
+        host._host_w = 1920
+        host._host_h = 1080
+        host._center_x = 960
+        host._center_y = 540
+
+        screen = _RemoteScreen(conn, "127.0.0.1", "CLIENTE-1", 1280, 720)
+        host._screens.append(screen)
+
+        try:
+            with mock.patch("syncs.input_kvm.user32.SetCursorPos"):
+                # Move mouse to right edge of Host -> enters Client 1
+                suppress = host._handle_mouse_event(
+                    WM_MOUSEMOVE, MSLLHOOKSTRUCT(pt=POINT(1919, 540))
+                )
+                self.assertTrue(suppress)
+                self.assertEqual(host._active_idx, 0)
+
+                ev_enter = unpack_input_event(client_sock)
+                self.assertEqual(ev_enter[0], EV_ENTER)
+
+                # Keyboard event while on Client 1 -> forwarded to Client 1
+                kb_suppress = host._handle_key_event(
+                    WM_KEYDOWN, KBDLLHOOKSTRUCT(vkCode=65, scanCode=30, flags=0)
+                )
+                self.assertTrue(kb_suppress)
+                ev_key = unpack_input_event(client_sock)
+                self.assertEqual(ev_key, (EV_KEY, 65, 30, 0, 1))
+
+                # Move mouse past left edge of Client 1 -> returns to Host
+                suppress_back = host._handle_mouse_event(
+                    WM_MOUSEMOVE, MSLLHOOKSTRUCT(pt=POINT(host._center_x - 20, host._center_y))
+                )
+                self.assertTrue(suppress_back)
+                self.assertEqual(host._active_idx, -1)
+                ev_leave = unpack_input_event(client_sock)
+                self.assertEqual(ev_leave[0], EV_LEAVE)
+        finally:
+            screen.close()
+            client_sock.close()
 
 
 class TestMultiClientClipboardHub(unittest.TestCase):
