@@ -1,4 +1,4 @@
-"""Pure-stdlib Windows clipboard reader/writer using ctypes (text + files)."""
+"""Pure-stdlib Windows clipboard reader/writer using ctypes (text, image, files)."""
 
 from __future__ import annotations
 
@@ -105,8 +105,6 @@ class _ClipboardLock:
         self._hwnd: Optional[wintypes.HWND] = None
 
     def __enter__(self) -> "_ClipboardLock":
-        # Create a fresh message-only window on the current thread when writing,
-        # avoiding stale HWNDs across worker threads (error 1400).
         if self.for_write:
             self._hwnd = user32.CreateWindowExW(
                 0, "STATIC", None, 0, 0, 0, 0, 0, HWND_MESSAGE, None, None, None
@@ -190,10 +188,7 @@ def read_clipboard() -> Optional[tuple[str, object]]:
 
 
 def set_text(text: str) -> int:
-    """
-    Put Unicode text onto the Windows clipboard.
-    Returns the new clipboard sequence number.
-    """
+    """Put Unicode text onto the Windows clipboard."""
     encoded = text.encode("utf-16-le") + b"\x00\x00"
     hmem = kernel32.GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, len(encoded))
     if not hmem:
@@ -219,10 +214,7 @@ def set_text(text: str) -> int:
 
 
 def set_image_dib(dib_bytes: bytes) -> int:
-    """
-    Put a DIB image (CF_DIB) onto the Windows clipboard.
-    Returns the new clipboard sequence number.
-    """
+    """Put a DIB image (CF_DIB) onto the Windows clipboard."""
     if not dib_bytes:
         raise ValueError("Dados de imagem vazios.")
 
@@ -250,14 +242,10 @@ def set_image_dib(dib_bytes: bytes) -> int:
 
 
 def set_files(paths: list[str]) -> int:
-    """
-    Put file/folder paths onto the Windows clipboard as CF_HDROP.
-    Returns the new clipboard sequence number.
-    """
+    """Put file/folder paths onto the Windows clipboard as CF_HDROP."""
     if not paths:
         raise ValueError("Lista de caminhos vazia.")
 
-    # DROPFILES struct: pFiles=20, pt.x=0, pt.y=0, fNC=0, fWide=1
     dropfiles_header = struct.pack("<IiiII", 20, 0, 0, 0, 1)
     file_list = b"".join(p.encode("utf-16-le") + b"\x00\x00" for p in paths) + b"\x00\x00"
     payload = dropfiles_header + file_list

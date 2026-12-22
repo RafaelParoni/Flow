@@ -1,0 +1,246 @@
+"""WASAPI speaker loopback audio streaming (Clients -> Host)."""
+
+from __future__ import annotations
+
+import socket
+import struct
+import threading
+import time
+from typing import Optional
+
+from syncs.protocol import ProtocolError, recv_exact
+
+try:
+    import pyaudiowpatch as pyaudio  # type: ignore[import-not-found]
+except ImportError:
+    pyaudio = None  # type: ignore[assignment]
+
+AUDIO_MAGIC = b"SAUD"
+AUDIO_HEADER_STRUCT = struct.Struct("!4sIBBBH")  # magic, sample_rate, channels, sample_width, reserved, name_len
+CHUNK_HEADER_STRUCT = struct.Struct("!I")
+FRAMES_PER_BUFFER = 1024
+
+
+def is_audio_available() -> bool:
+    return pyaudio is not None
+
+
+def pack_audio_header(sample_rate: int, channels: int, sample_width: int, name: str) -> bytes:
+    name_bytes = name.encode("utf-8")[:65535]
+    return AUDIO_HEADER_STRUCT.pack(
+        AUDIO_MAGIC, sample_rate, channels, sample_width, 0, len(name_bytes)
+    ) + name_bytes
+
+
+def unpack_audio_header(sock: socket.socket) -> tuple[int, int, int, str]:
+    raw = recv_exact(sock, AUDIO_HEADER_STRUCT.size)
+    magic, sample_rate, channels, sample_width, _, name_len = AUDIO_HEADER_STRUCT.unpack(raw)
+    if magic != AUDIO_MAGIC:
+        raise ProtocolError(f"Cabeçalho de áudio inválido: {magic!r}")
+    name = recv_exact(sock, name_len).decode("utf-8", errors="replace") if name_len > 0 else ""
+    return sample_rate, channels, sample_width, name
+
+
+def _find_default_loopback(pa) -> dict:
+    wasapi_info = pa.get_host_api_info_by_type(pyaudio.paWASAPI)
+    default_speakers = pa.get_device_info_by_index(wasapi_info["defaultOutputDevice"])
+    if default_speakers.get("isLoopbackDevice"):
+        return default_speakers
+    for loopback in pa.get_loopback_device_info_generator():
+        if default_speakers["name"] in loopback["name"]:
+            return loopback
+    raise RuntimeError("Dispositivo de loopback WASAPI padrão não encontrado.")
+
+
+class AudioReceiver:
+    """Runs on the Host: accepts audio streams from multiple Clients and plays them."""
+
+    def __init__(self, audio_port: int = 50507) -> None:
+        self.audio_port = audio_port
+        self._stop_event = threading.Event()
+        self._server_sock: Optional[socket.socket] = None
+        self._pa = None
+
+    def start(self) -> bool:
+        if pyaudio is None:
+            print(
+                "[ÁUDIO] PyAudioWPatch não instalado. Áudio desativado. "
+                "Para ativar, execute: pip install PyAudioWPatch"
+            )
+            return False
+
+        self._pa = pyaudio.PyAudio()
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        srv.bind(("0.0.0.0", self.audio_port))
+        srv.listen(16)
+        srv.settimeout(1.0)
+        self._server_sock = srv
+        threading.Thread(target=self._accept_loop, daemon=True).start()
+        return True
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        if self._server_sock:
+            try:
+                self._server_sock.close()
+            except OSError:
+                pass
+        if self._pa is not None:
+            try:
+                self._pa.terminate()
+            except Exception:
+                pass
+            self._pa = None
+
+    def _accept_loop(self) -> None:
+        assert self._server_sock is not None
+        while not self._stop_event.is_set():
+            try:
+                conn, addr = self._server_sock.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            threading.Thread(
+                target=self._handle_audio_client,
+                args=(conn, addr),
+                daemon=True,
+            ).start()
+
+    def _handle_audio_client(self, conn: socket.socket, addr: tuple[str, int]) -> None:
+        ip = addr[0]
+        stream = None
+        label = ip
+        try:
+            conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            conn.settimeout(15.0)
+            sample_rate, channels, sample_width, name = unpack_audio_header(conn)
+            if name:
+                label = f"{name} ({ip})"
+            print(
+                f"[ÁUDIO] Ouvindo alto-falante de: {label} "
+                f"({sample_rate} Hz, {channels} ch)"
+            )
+
+            assert self._pa is not None
+            fmt = self._pa.get_format_from_width(sample_width)
+            stream = self._pa.open(
+                format=fmt,
+                channels=channels,
+                rate=sample_rate,
+                output=True,
+                frames_per_buffer=FRAMES_PER_BUFFER,
+            )
+
+            while not self._stop_event.is_set():
+                len_bytes = recv_exact(conn, CHUNK_HEADER_STRUCT.size)
+                (chunk_len,) = CHUNK_HEADER_STRUCT.unpack(len_bytes)
+                if chunk_len == 0:
+                    continue
+                if chunk_len > 4 * 1024 * 1024:
+                    raise ProtocolError("Pacote de áudio excede limite.")
+                pcm = recv_exact(conn, chunk_len)
+                stream.write(pcm)
+        except (OSError, ProtocolError):
+            pass
+        except Exception as exc:
+            print(f"[ÁUDIO ERRO de {label}] {exc}")
+        finally:
+            print(f"[ÁUDIO] Stream encerrado: {label}")
+            if stream is not None:
+                try:
+                    stream.stop_stream()
+                    stream.close()
+                except Exception:
+                    pass
+            try:
+                conn.close()
+            except OSError:
+                pass
+
+
+class AudioSender:
+    """Runs on a Client: captures default speaker loopback and streams it to the Host."""
+
+    def __init__(self, host_ip: str, audio_port: int = 50507) -> None:
+        self.host_ip = host_ip
+        self.audio_port = audio_port
+        self.hostname = socket.gethostname()
+        self._stop_event = threading.Event()
+        self._thread: Optional[threading.Thread] = None
+
+    def start(self) -> bool:
+        if pyaudio is None:
+            print(
+                "[ÁUDIO] PyAudioWPatch não instalado. Transmissão de áudio desativada. "
+                "Para ativar, execute: pip install PyAudioWPatch"
+            )
+            return False
+
+        self._thread = threading.Thread(target=self._stream_loop, daemon=True)
+        self._thread.start()
+        return True
+
+    def stop(self) -> None:
+        self._stop_event.set()
+
+    def _stream_loop(self) -> None:
+        pa = pyaudio.PyAudio()
+        try:
+            try:
+                loopback = _find_default_loopback(pa)
+            except Exception as exc:
+                print(f"[ÁUDIO] Não foi possível acessar o loopback do alto-falante: {exc}")
+                return
+
+            channels = max(1, int(loopback["maxInputChannels"]))
+            sample_rate = int(loopback["defaultSampleRate"])
+            sample_width = 2  # paInt16
+
+            while not self._stop_event.is_set():
+                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                sock.settimeout(10.0)
+                stream = None
+                try:
+                    sock.connect((self.host_ip, self.audio_port))
+                    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                    sock.settimeout(10.0)
+                    sock.sendall(
+                        pack_audio_header(sample_rate, channels, sample_width, self.hostname)
+                    )
+
+                    stream = pa.open(
+                        format=pyaudio.paInt16,
+                        channels=channels,
+                        rate=sample_rate,
+                        input=True,
+                        input_device_index=loopback["index"],
+                        frames_per_buffer=FRAMES_PER_BUFFER,
+                    )
+                    print(
+                        f"[ÁUDIO] Transmitindo alto-falante para Host {self.host_ip}:{self.audio_port} "
+                        f"({sample_rate} Hz, {channels} ch)"
+                    )
+
+                    while not self._stop_event.is_set():
+                        pcm = stream.read(FRAMES_PER_BUFFER, exception_on_overflow=False)
+                        sock.sendall(CHUNK_HEADER_STRUCT.pack(len(pcm)) + pcm)
+
+                except OSError as exc:
+                    if not self._stop_event.is_set():
+                        print(f"[ÁUDIO] Conexão com Host perdida ({exc}). Reconectando em 3s...")
+                finally:
+                    if stream is not None:
+                        try:
+                            stream.stop_stream()
+                            stream.close()
+                        except Exception:
+                            pass
+                    try:
+                        sock.close()
+                    except OSError:
+                        pass
+                    self._stop_event.wait(3.0)
+        finally:
+            pa.terminate()

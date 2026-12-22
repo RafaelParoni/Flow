@@ -1,4 +1,4 @@
-"""Binary framing protocol for transferring clipboard text and files over TCP."""
+"""Binary framing protocol for transferring clipboard data and control messages over TCP."""
 
 from __future__ import annotations
 
@@ -11,11 +11,12 @@ from pathlib import Path
 from typing import Callable, Optional
 
 MAGIC = b"SYNC"
-VERSION = 1
+VERSION = 2
 
 TYPE_TEXT = 1
 TYPE_FILES = 2
 TYPE_IMAGE = 3
+TYPE_HELLO = 4
 
 CHUNK_SIZE = 64 * 1024  # 64 KB
 HEADER_STRUCT = struct.Struct("!4sB16sBI")  # magic, version, sender_id(16B), msg_type, meta_len
@@ -25,7 +26,7 @@ class ProtocolError(Exception):
     """Raised when an incoming message is malformed or invalid."""
 
 
-def _recv_exact(sock: socket.socket, n: int) -> bytes:
+def recv_exact(sock: socket.socket, n: int) -> bytes:
     """Receive exactly n bytes from a socket or raise ProtocolError on EOF."""
     buf = bytearray()
     while len(buf) < n:
@@ -48,12 +49,7 @@ def _sanitize_rel_path(rel_path: str) -> Path:
 
 
 def collect_files_for_transfer(paths: list[str]) -> tuple[list[tuple[Path, str, int]], list[str]]:
-    """
-    Expand a list of local file/directory paths into:
-    - files_to_send: list of (absolute_path, relative_path_posix, size_bytes)
-    - empty_dirs: list of relative_path_posix for empty directories
-    - top_level_names: preserved as the first path component of each item
-    """
+    """Expand local file/directory paths into (files_to_send, empty_dirs)."""
     files_to_send: list[tuple[Path, str, int]] = []
     empty_dirs: list[str] = []
     used_top_names: set[str] = set()
@@ -65,7 +61,6 @@ def collect_files_for_transfer(paths: list[str]) -> tuple[list[tuple[Path, str, 
 
         base_name = p.name
         if base_name in used_top_names:
-            # Disambiguate duplicate basenames from different folders if needed
             idx = 2
             stem = p.stem
             suffix = p.suffix
@@ -96,6 +91,13 @@ def collect_files_for_transfer(paths: list[str]) -> tuple[list[tuple[Path, str, 
                 empty_dirs.append(base_name)
 
     return files_to_send, empty_dirs
+
+
+def send_hello(sock: socket.socket, sender_id: bytes, hostname: str) -> None:
+    """Identify a Client to the Host on a persistent connection."""
+    meta = json.dumps({"hostname": hostname}).encode("utf-8")
+    header = HEADER_STRUCT.pack(MAGIC, VERSION, sender_id, TYPE_HELLO, len(meta))
+    sock.sendall(header + meta)
 
 
 def send_text(sock: socket.socket, sender_id: bytes, text: str) -> None:
@@ -130,10 +132,7 @@ def send_files(
     paths: list[str],
     progress_cb: Optional[Callable[[str, int, int], None]] = None,
 ) -> list[str]:
-    """
-    Stream files and directories over a connected TCP socket.
-    Returns the list of top-level relative names sent.
-    """
+    """Stream files and directories over a connected TCP socket."""
     files_to_send, empty_dirs = collect_files_for_transfer(paths)
     if not files_to_send and not empty_dirs:
         return []
@@ -182,11 +181,9 @@ def receive_message(
 ) -> tuple[bytes, int, object]:
     """
     Receive a single framed message from a connected TCP socket.
-    Returns (sender_id, msg_type, data):
-    - If msg_type == TYPE_TEXT: data is str
-    - If msg_type == TYPE_FILES: data is list[str] of absolute local paths to top-level items
+    Returns (sender_id, msg_type, data).
     """
-    raw_header = _recv_exact(sock, HEADER_STRUCT.size)
+    raw_header = recv_exact(sock, HEADER_STRUCT.size)
     magic, version, sender_id, msg_type, meta_len = HEADER_STRUCT.unpack(raw_header)
 
     if magic != MAGIC:
@@ -196,17 +193,20 @@ def receive_message(
     if meta_len > 10 * 1024 * 1024:
         raise ProtocolError("Metadados excedem o limite permitido.")
 
-    meta_bytes = _recv_exact(sock, meta_len)
+    meta_bytes = recv_exact(sock, meta_len)
     meta = json.loads(meta_bytes.decode("utf-8"))
+
+    if msg_type == TYPE_HELLO:
+        return sender_id, TYPE_HELLO, str(meta.get("hostname", ""))
 
     if msg_type == TYPE_TEXT:
         size = int(meta["size"])
-        payload = _recv_exact(sock, size) if size > 0 else b""
+        payload = recv_exact(sock, size) if size > 0 else b""
         return sender_id, TYPE_TEXT, payload.decode("utf-8")
 
     if msg_type == TYPE_IMAGE:
         size = int(meta["size"])
-        payload = _recv_exact(sock, size) if size > 0 else b""
+        payload = recv_exact(sock, size) if size > 0 else b""
         return sender_id, TYPE_IMAGE, payload
 
     if msg_type == TYPE_FILES:
@@ -228,7 +228,7 @@ def receive_message(
             remaining = size
             with open(target, "wb") as f:
                 while remaining > 0:
-                    chunk = _recv_exact(sock, min(CHUNK_SIZE, remaining))
+                    chunk = recv_exact(sock, min(CHUNK_SIZE, remaining))
                     f.write(chunk)
                     remaining -= len(chunk)
 
