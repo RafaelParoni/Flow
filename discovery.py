@@ -36,9 +36,11 @@ class PeerDiscovery:
         self.node_id = node_id
         self.tcp_port = tcp_port
         self.udp_port = udp_port
+        self.hostname = socket.gethostname()
         self.on_peer_found = on_peer_found
         self._stop_event = threading.Event()
-        self._peers: dict[str, tuple[str, int, float]] = {}  # node_id -> (ip, tcp_port, last_seen)
+        # node_id -> (ip, tcp_port, hostname, last_seen)
+        self._peers: dict[str, tuple[str, int, str, float]] = {}
         self._lock = threading.Lock()
         self._threads: list[threading.Thread] = []
 
@@ -52,7 +54,9 @@ class PeerDiscovery:
     def stop(self) -> None:
         self._stop_event.set()
 
-    def register_peer(self, peer_id: str, ip: str, port: int) -> None:
+    def register_peer(
+        self, peer_id: str, ip: str, port: int, hostname: str = ""
+    ) -> None:
         """Manually register or refresh a peer (e.g. learned from an incoming TCP connection)."""
         if not peer_id or peer_id == self.node_id or not isinstance(port, int) or port <= 0:
             return
@@ -60,18 +64,23 @@ class PeerDiscovery:
         with self._lock:
             if peer_id not in self._peers:
                 is_new = True
-            self._peers[peer_id] = (ip, port, time.time())
+            prev_host = self._peers[peer_id][2] if peer_id in self._peers else ""
+            self._peers[peer_id] = (ip, port, hostname or prev_host, time.time())
         if is_new and self.on_peer_found:
             self.on_peer_found(peer_id, ip, port)
 
-    def get_active_peers(self, ttl: float = 15.0) -> list[tuple[str, int]]:
-        """Return list of (ip, tcp_port) for peers seen within ttl seconds."""
+    def get_discovered_list(self, ttl: float = 15.0) -> list[tuple[str, int, str]]:
+        """Return list of (ip, tcp_port, hostname) for peers seen within ttl seconds."""
         now = time.time()
         with self._lock:
-            expired = [nid for nid, (_, _, ts) in self._peers.items() if now - ts > ttl]
+            expired = [nid for nid, (_, _, _, ts) in self._peers.items() if now - ts > ttl]
             for nid in expired:
                 del self._peers[nid]
-            return [(ip, port) for ip, port, _ in self._peers.values()]
+            return [(ip, port, host) for ip, port, host, _ in self._peers.values()]
+
+    def get_active_peers(self, ttl: float = 15.0) -> list[tuple[str, int]]:
+        """Return list of (ip, tcp_port) for peers seen within ttl seconds."""
+        return [(ip, port) for ip, port, _ in self.get_discovered_list(ttl=ttl)]
 
     def _make_payload(self) -> bytes:
         return json.dumps(
@@ -79,6 +88,7 @@ class PeerDiscovery:
                 "magic": DISCOVERY_MAGIC,
                 "node_id": self.node_id,
                 "tcp_port": self.tcp_port,
+                "hostname": self.hostname,
             }
         ).encode("utf-8")
 
@@ -147,8 +157,9 @@ class PeerDiscovery:
                     continue
 
                 peer_ip = addr[0]
+                peer_host = str(msg.get("hostname") or "")
                 was_known = peer_id in self._peers
-                self.register_peer(peer_id, peer_ip, peer_port)
+                self.register_peer(peer_id, peer_ip, peer_port, peer_host)
                 if not was_known:
                     self._send_unicast_hello(peer_ip)
         finally:

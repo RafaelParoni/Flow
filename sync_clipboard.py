@@ -119,20 +119,69 @@ class ClipboardSyncNode:
 
         local_ips = get_local_ips()
         print("=== Syncs: Compartilhamento de Copiar e Colar ===")
-        print(f"IP(s) local(is): {', '.join(local_ips) if local_ips else 'desconhecido'}")
-        print(f"Porta TCP: {self.tcp_port}")
-        if self.manual_peer:
-            print(f"Peer manual configurado: {self.manual_peer[0]}:{self.manual_peer[1]}")
-        if self.enable_discovery:
-            print("Descoberta automática na rede local (UDP) ativa. Aguardando outro PC...")
-        print("Copie qualquer texto, arquivo ou pasta (Ctrl+C). Pressione Ctrl+C no terminal para sair.\n")
+        print(f"Este PC ({socket.gethostname()}):")
+        print(f"  IP(s) local(is): {', '.join(local_ips) if local_ips else 'desconhecido'}")
+        print(f"  Porta TCP: {self.tcp_port}\n")
 
         try:
+            if not self.manual_peer:
+                self.manual_peer = self._prompt_for_peer()
+                if not self.manual_peer:
+                    return
+
+            print(f"\n[CONECTADO] Sincronizando com {self.manual_peer[0]}:{self.manual_peer[1]}")
+            print(
+                "Copie qualquer texto, imagem, arquivo ou pasta (Ctrl+C). "
+                "Pressione Ctrl+C no terminal para sair.\n"
+            )
             self._watch_clipboard_loop()
         except KeyboardInterrupt:
             print("\nEncerrando Syncs...")
         finally:
             self.stop()
+
+    def _prompt_for_peer(self) -> Optional[tuple[str, int]]:
+        """Show discovered PCs on the LAN and ask the user to pick one or enter an IP."""
+        if self._discovery:
+            print("Procurando computadores na mesma rede...")
+            time.sleep(1.5)
+
+        while not self._stop_event.is_set():
+            discovered = self._discovery.get_discovered_list() if self._discovery else []
+            print("\n--- Computadores encontrados na rede ---")
+            if discovered:
+                for idx, (ip, port, host) in enumerate(discovered, start=1):
+                    label = f"{ip}:{port}"
+                    if host:
+                        label = f"{ip} ({host}) [porta {port}]"
+                    print(f"  {idx}) {label}")
+            else:
+                print("  (Nenhum computador encontrado automaticamente ainda)")
+            print("----------------------------------------")
+
+            try:
+                choice = input(
+                    "Digite o número da lista ou o IP do outro PC (Enter para atualizar): "
+                ).strip()
+            except EOFError:
+                return None
+
+            if not choice:
+                continue
+
+            if choice.isdigit():
+                idx = int(choice)
+                if 1 <= idx <= len(discovered):
+                    ip, port, _ = discovered[idx - 1]
+                    return (ip, port)
+                print(f"Opção inválida: {choice}. Tente novamente.")
+                continue
+
+            try:
+                return parse_peer_arg(choice, self.tcp_port)
+            except ValueError:
+                print("IP/porta inválido. Exemplo: 192.168.1.50 ou 192.168.1.50:50505")
+        return None
 
     def stop(self) -> None:
         self._stop_event.set()
@@ -226,9 +275,9 @@ class ClipboardSyncNode:
             conn.close()
 
     def _get_target_peers(self) -> list[tuple[str, int]]:
-        targets: list[tuple[str, int]] = []
         if self.manual_peer:
-            targets.append(self.manual_peer)
+            return [self.manual_peer]
+        targets: list[tuple[str, int]] = []
         if self._discovery:
             for peer in self._discovery.get_active_peers():
                 if peer not in targets:

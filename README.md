@@ -1,23 +1,24 @@
 # Syncs — Copiar e Colar na Rede Local
 
-Programa base em Python (sem interface gráfica, usando apenas a biblioteca padrão do Python no Windows) para compartilhar **textos, arquivos e pastas** entre dois computadores na mesma rede usando `Ctrl+C` e `Ctrl+V`.
+Programa base em Python (sem interface gráfica, usando apenas a biblioteca padrão do Python no Windows) para compartilhar **textos, imagens, arquivos e pastas** entre dois computadores na mesma rede usando `Ctrl+C` e `Ctrl+V`.
 
 ## Como funciona
 
 1. Os dois computadores executam `sync_clipboard.py`.
-2. Eles se encontram automaticamente na rede local via UDP (porta `50506`) ou você pode informar o IP do outro PC manualmente com `--peer`.
-3. Quando você copia (`Ctrl+C`) um texto, arquivo ou pasta no **PC 1**:
+2. Ao iniciar, o programa mostra o IP deste computador e exibe a **lista de computadores encontrados na rede** (descoberta automática via UDP na porta `50506`).
+3. No **PC 1**, você seleciona o número da lista ou digita o IP do **PC 2**; no **PC 2**, você seleciona ou digita o IP do **PC 1**.
+4. Quando você copia (`Ctrl+C`) um texto, imagem (`PrintScreen`/`Win+Shift+S`/navegador), arquivo ou pasta no **PC 1**:
    - O programa detecta a alteração na área de transferência.
-   - Envia o texto ou faz streaming dos arquivos via TCP (porta `50505`) para o **PC 2**.
-   - O **PC 2** salva os arquivos recebidos em `%TEMP%\Syncs_Clipboard\` e atualiza a área de transferência local (`CF_UNICODETEXT` ou `CF_HDROP`).
+   - Envia os dados via TCP (porta `50505`) para o **PC 2**.
+   - O **PC 2** atualiza a área de transferência local (salvando arquivos recebidos em `%TEMP%\Syncs_Clipboard\`).
    - Ao apertar `Ctrl+V` no **PC 2**, ele cola exatamente o que foi copiado no **PC 1**.
-4. O mesmo vale no sentido contrário (**PC 2** -> **PC 1**), com proteção contra loop para não reenviar o que acabou de receber.
+5. O mesmo vale no sentido contrário (**PC 2** -> **PC 1**), com proteção contra loop para não reenviar o que acabou de receber.
 
 ## Como usar
 
 Não precisa instalar nenhuma biblioteca externa (`pip`). Basta ter Python 3 no Windows.
 
-### Modo automático (mesma rede Wi-Fi / cabo)
+### Modo interativo (padrão)
 
 Nos dois computadores, execute:
 
@@ -25,9 +26,11 @@ Nos dois computadores, execute:
 python sync_clipboard.py
 ```
 
-### Modo manual (informando o IP)
+Depois escolha o outro computador na lista exibida ou digite o IP dele (pressione `Enter` para atualizar a lista).
 
-Se a descoberta automática não encontrar o outro PC (por exemplo, bloqueio de broadcast UDP no roteador), veja o IP exibido ao iniciar o programa e passe no `--peer`:
+### Modo direto via linha de comando (`--peer`)
+
+Se preferir já iniciar conectado sem passar pelo menu:
 
 No **PC 1** (supondo que o IP do PC 2 seja `192.168.1.50`):
 ```bash
