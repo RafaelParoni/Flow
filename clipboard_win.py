@@ -10,6 +10,7 @@ from typing import Optional
 
 CF_UNICODETEXT = 13
 CF_HDROP = 15
+CF_DIB = 8
 
 GMEM_MOVEABLE = 0x0002
 GMEM_ZEROINIT = 0x0040
@@ -35,6 +36,9 @@ user32.CreateWindowExW.argtypes = [
     wintypes.LPVOID,
 ]
 user32.CreateWindowExW.restype = wintypes.HWND
+
+user32.DestroyWindow.argtypes = [wintypes.HWND]
+user32.DestroyWindow.restype = wintypes.BOOL
 
 user32.OpenClipboard.argtypes = [wintypes.HWND]
 user32.OpenClipboard.restype = wintypes.BOOL
@@ -69,6 +73,9 @@ kernel32.GlobalUnlock.restype = wintypes.BOOL
 kernel32.GlobalFree.argtypes = [wintypes.HGLOBAL]
 kernel32.GlobalFree.restype = wintypes.HGLOBAL
 
+kernel32.GlobalSize.argtypes = [wintypes.HGLOBAL]
+kernel32.GlobalSize.restype = ctypes.c_size_t
+
 shell32.DragQueryFileW.argtypes = [
     wintypes.HANDLE,
     wintypes.UINT,
@@ -87,43 +94,42 @@ def get_sequence_number() -> int:
     return int(user32.GetClipboardSequenceNumber())
 
 
-_owner_hwnd: Optional[wintypes.HWND] = None
-
-
-def _get_owner_hwnd() -> Optional[wintypes.HWND]:
-    """Create a hidden message-only window so EmptyClipboard/SetClipboardData succeed."""
-    global _owner_hwnd
-    if _owner_hwnd is None:
-        hwnd = user32.CreateWindowExW(
-            0, "STATIC", None, 0, 0, 0, 0, 0, HWND_MESSAGE, None, None, None
-        )
-        if hwnd:
-            _owner_hwnd = hwnd
-    return _owner_hwnd
-
-
 class _ClipboardLock:
     """Context manager to open and close the Windows clipboard with retries."""
 
-    def __init__(self, retries: int = 8, delay: float = 0.05) -> None:
+    def __init__(self, for_write: bool = False, retries: int = 8, delay: float = 0.05) -> None:
+        self.for_write = for_write
         self.retries = retries
         self.delay = delay
         self.opened = False
+        self._hwnd: Optional[wintypes.HWND] = None
 
     def __enter__(self) -> "_ClipboardLock":
-        hwnd = _get_owner_hwnd()
+        # Create a fresh message-only window on the current thread when writing,
+        # avoiding stale HWNDs across worker threads (error 1400).
+        if self.for_write:
+            self._hwnd = user32.CreateWindowExW(
+                0, "STATIC", None, 0, 0, 0, 0, 0, HWND_MESSAGE, None, None, None
+            )
+
         for _ in range(self.retries):
-            if user32.OpenClipboard(hwnd):
+            if user32.OpenClipboard(self._hwnd):
                 self.opened = True
                 return self
             time.sleep(self.delay)
         err = ctypes.get_last_error()
+        if self._hwnd:
+            user32.DestroyWindow(self._hwnd)
+            self._hwnd = None
         raise ClipboardError(f"Não foi possível abrir a área de transferência (erro {err}).")
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
         if self.opened:
             user32.CloseClipboard()
             self.opened = False
+        if self._hwnd:
+            user32.DestroyWindow(self._hwnd)
+            self._hwnd = None
 
 
 def read_clipboard() -> Optional[tuple[str, object]]:
@@ -132,14 +138,16 @@ def read_clipboard() -> Optional[tuple[str, object]]:
     Returns:
       ("files", list[str]) if files/folders are on the clipboard (CF_HDROP)
       ("text", str) if Unicode text is on the clipboard (CF_UNICODETEXT)
+      ("image", bytes) if a DIB image is on the clipboard (CF_DIB)
       None if empty or unsupported format.
     """
     has_files = bool(user32.IsClipboardFormatAvailable(CF_HDROP))
     has_text = bool(user32.IsClipboardFormatAvailable(CF_UNICODETEXT))
-    if not has_files and not has_text:
+    has_image = bool(user32.IsClipboardFormatAvailable(CF_DIB))
+    if not has_files and not has_text and not has_image:
         return None
 
-    with _ClipboardLock():
+    with _ClipboardLock(for_write=False):
         if user32.IsClipboardFormatAvailable(CF_HDROP):
             hdrop = user32.GetClipboardData(CF_HDROP)
             if hdrop:
@@ -165,6 +173,19 @@ def read_clipboard() -> Optional[tuple[str, object]]:
                     finally:
                         kernel32.GlobalUnlock(hmem)
 
+        if user32.IsClipboardFormatAvailable(CF_DIB):
+            hmem = user32.GetClipboardData(CF_DIB)
+            if hmem:
+                size = kernel32.GlobalSize(hmem)
+                if size > 0:
+                    ptr = kernel32.GlobalLock(hmem)
+                    if ptr:
+                        try:
+                            dib_bytes = ctypes.string_at(ptr, size)
+                            return ("image", dib_bytes)
+                        finally:
+                            kernel32.GlobalUnlock(hmem)
+
     return None
 
 
@@ -187,11 +208,43 @@ def set_text(text: str) -> int:
     finally:
         kernel32.GlobalUnlock(hmem)
 
-    with _ClipboardLock():
+    with _ClipboardLock(for_write=True):
         user32.EmptyClipboard()
         if not user32.SetClipboardData(CF_UNICODETEXT, hmem):
+            err = ctypes.get_last_error()
             kernel32.GlobalFree(hmem)
-            raise ClipboardError("Falha ao definir texto na área de transferência.")
+            raise ClipboardError(f"Falha ao definir texto na área de transferência (erro {err}).")
+
+    return get_sequence_number()
+
+
+def set_image_dib(dib_bytes: bytes) -> int:
+    """
+    Put a DIB image (CF_DIB) onto the Windows clipboard.
+    Returns the new clipboard sequence number.
+    """
+    if not dib_bytes:
+        raise ValueError("Dados de imagem vazios.")
+
+    hmem = kernel32.GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, len(dib_bytes))
+    if not hmem:
+        raise ClipboardError("Falha ao alocar memória global para imagem.")
+
+    ptr = kernel32.GlobalLock(hmem)
+    if not ptr:
+        kernel32.GlobalFree(hmem)
+        raise ClipboardError("Falha ao travar memória global para imagem.")
+    try:
+        ctypes.memmove(ptr, dib_bytes, len(dib_bytes))
+    finally:
+        kernel32.GlobalUnlock(hmem)
+
+    with _ClipboardLock(for_write=True):
+        user32.EmptyClipboard()
+        if not user32.SetClipboardData(CF_DIB, hmem):
+            err = ctypes.get_last_error()
+            kernel32.GlobalFree(hmem)
+            raise ClipboardError(f"Falha ao definir imagem na área de transferência (erro {err}).")
 
     return get_sequence_number()
 
@@ -222,10 +275,11 @@ def set_files(paths: list[str]) -> int:
     finally:
         kernel32.GlobalUnlock(hmem)
 
-    with _ClipboardLock():
+    with _ClipboardLock(for_write=True):
         user32.EmptyClipboard()
         if not user32.SetClipboardData(CF_HDROP, hmem):
+            err = ctypes.get_last_error()
             kernel32.GlobalFree(hmem)
-            raise ClipboardError("Falha ao definir arquivos na área de transferência.")
+            raise ClipboardError(f"Falha ao definir arquivos na área de transferência (erro {err}).")
 
     return get_sequence_number()

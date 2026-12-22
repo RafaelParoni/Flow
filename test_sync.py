@@ -17,10 +17,12 @@ from protocol import (
     MAGIC,
     ProtocolError,
     TYPE_FILES,
+    TYPE_IMAGE,
     TYPE_TEXT,
     VERSION,
     receive_message,
     send_files,
+    send_image,
     send_text,
 )
 from sync_clipboard import ClipboardSyncNode, parse_peer_arg
@@ -56,6 +58,24 @@ class TestProtocol(unittest.TestCase):
         self.assertEqual(got_id, sender_id)
         self.assertEqual(msg_type, TYPE_TEXT)
         self.assertEqual(data, sample)
+
+    def test_image_roundtrip(self) -> None:
+        client, conn = self._tcp_pair()
+        sender_id = uuid.uuid4().bytes
+        sample_dib = b"\x28\x00\x00\x00" + bytes(range(256)) * 600
+
+        with tempfile.TemporaryDirectory() as tmp:
+            t = threading.Thread(target=send_image, args=(client, sender_id, sample_dib))
+            t.start()
+            got_id, msg_type, data = receive_message(conn, Path(tmp))
+            t.join()
+
+        client.close()
+        conn.close()
+
+        self.assertEqual(got_id, sender_id)
+        self.assertEqual(msg_type, TYPE_IMAGE)
+        self.assertEqual(data, sample_dib)
 
     def test_files_and_folders_roundtrip(self) -> None:
         client, conn = self._tcp_pair()
@@ -136,9 +156,15 @@ class TestSyncNode(unittest.TestCase):
             done.set()
             return 1000
 
+        def fake_set_image(dib_bytes: bytes) -> int:
+            received_events.append(("image", dib_bytes))
+            done.set()
+            return 1001
+
         with (
             mock.patch("sync_clipboard.set_text", side_effect=fake_set_text),
             mock.patch("sync_clipboard.set_files", side_effect=fake_set_files),
+            mock.patch("sync_clipboard.set_image_dib", side_effect=fake_set_image),
         ):
             s1 = socket.socket()
             s1.bind(("127.0.0.1", 0))
@@ -176,6 +202,11 @@ class TestSyncNode(unittest.TestCase):
                     self.assertEqual(kind, "files")
                     self.assertEqual(len(paths), 1)  # type: ignore[arg-type]
                     self.assertEqual(Path(paths[0]).read_text(encoding="utf-8"), "ola")  # type: ignore[index]
+
+                done.clear()
+                node1._send_to_one_peer("127.0.0.1", port2, "image", b"DIBDATA123")
+                self.assertTrue(done.wait(timeout=3.0))
+                self.assertEqual(received_events[-1], ("image", b"DIBDATA123"))
             finally:
                 node1.stop()
                 node2.stop()

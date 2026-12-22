@@ -23,16 +23,19 @@ from clipboard_win import (
     get_sequence_number,
     read_clipboard,
     set_files,
+    set_image_dib,
     set_text,
 )
 from discovery import PeerDiscovery
 from protocol import (
     ProtocolError,
     TYPE_FILES,
+    TYPE_IMAGE,
     TYPE_TEXT,
     cleanup_old_transfers,
     receive_message,
     send_files,
+    send_image,
     send_text,
 )
 
@@ -191,6 +194,15 @@ class ClipboardSyncNode:
                         preview = preview[:50] + "..."
                     print(f"[RECEBIDO de {peer_ip}] Texto ({len(text)} chars): {preview!r}")
 
+                elif msg_type == TYPE_IMAGE:
+                    dib_bytes = bytes(data)  # type: ignore[arg-type]
+                    if dib_bytes:
+                        new_seq = set_image_dib(dib_bytes)
+                        self._ignore_seq = new_seq
+                        self._last_seq = new_seq
+                        kb = len(dib_bytes) / 1024
+                        print(f"[RECEBIDO de {peer_ip}] Imagem ({kb:.1f} KB)")
+
                 elif msg_type == TYPE_FILES:
                     paths = list(data)  # type: ignore[arg-type]
                     if paths:
@@ -238,6 +250,11 @@ class ClipboardSyncNode:
                 text = str(data)
                 send_text(sock, self.node_id_bytes, text)
                 print(f"[ENVIADO para {ip}:{port}] Texto ({len(text)} chars)")
+            elif kind == "image":
+                dib_bytes = bytes(data)  # type: ignore[arg-type]
+                send_image(sock, self.node_id_bytes, dib_bytes)
+                kb = len(dib_bytes) / 1024
+                print(f"[ENVIADO para {ip}:{port}] Imagem ({kb:.1f} KB)")
             elif kind == "files":
                 paths = list(data)  # type: ignore[arg-type]
                 sent_names = send_files(sock, self.node_id_bytes, paths)

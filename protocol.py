@@ -15,6 +15,7 @@ VERSION = 1
 
 TYPE_TEXT = 1
 TYPE_FILES = 2
+TYPE_IMAGE = 3
 
 CHUNK_SIZE = 64 * 1024  # 64 KB
 HEADER_STRUCT = struct.Struct("!4sB16sBI")  # magic, version, sender_id(16B), msg_type, meta_len
@@ -108,6 +109,21 @@ def send_text(sock: socket.socket, sender_id: bytes, text: str) -> None:
         sock.sendall(payload)
 
 
+def send_image(sock: socket.socket, sender_id: bytes, dib_bytes: bytes) -> None:
+    """Send a raw CF_DIB image payload over a connected TCP socket."""
+    meta = json.dumps({"size": len(dib_bytes)}).encode("utf-8")
+    header = HEADER_STRUCT.pack(MAGIC, VERSION, sender_id, TYPE_IMAGE, len(meta))
+    sock.sendall(header)
+    sock.sendall(meta)
+    view = memoryview(dib_bytes)
+    offset = 0
+    total = len(dib_bytes)
+    while offset < total:
+        end = min(offset + CHUNK_SIZE, total)
+        sock.sendall(view[offset:end])
+        offset = end
+
+
 def send_files(
     sock: socket.socket,
     sender_id: bytes,
@@ -187,6 +203,11 @@ def receive_message(
         size = int(meta["size"])
         payload = _recv_exact(sock, size) if size > 0 else b""
         return sender_id, TYPE_TEXT, payload.decode("utf-8")
+
+    if msg_type == TYPE_IMAGE:
+        size = int(meta["size"])
+        payload = _recv_exact(sock, size) if size > 0 else b""
+        return sender_id, TYPE_IMAGE, payload
 
     if msg_type == TYPE_FILES:
         dest_dir.mkdir(parents=True, exist_ok=True)
