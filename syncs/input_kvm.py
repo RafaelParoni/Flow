@@ -64,6 +64,7 @@ VK_SCROLL = 0x91
 SPI_SETCURSORS = 0x0057
 SPI_GETMOUSEKEYS = 0x0036
 SPI_SETMOUSEKEYS = 0x0037
+SPIF_SENDCHANGE = 0x0002
 MKF_MOUSEKEYSON = 0x00000001
 MKF_AVAILABLE = 0x00000002
 
@@ -283,15 +284,21 @@ def _ensure_cursor_visible_without_mouse() -> None:
                 dwReserved1=mk.dwReserved1,
                 dwReserved2=mk.dwReserved2,
             )
+            if mk.iMaxSpeed == 0:
+                mk.iMaxSpeed = 40
+            if mk.iTimeToMaxSpeed == 0:
+                mk.iTimeToMaxSpeed = 3000
             mk.dwFlags |= MKF_MOUSEKEYSON | MKF_AVAILABLE
-            user32.SystemParametersInfoW(SPI_SETMOUSEKEYS, ctypes.sizeof(MOUSEKEYS), ctypes.byref(mk), 0)
+            user32.SystemParametersInfoW(
+                SPI_SETMOUSEKEYS, ctypes.sizeof(MOUSEKEYS), ctypes.byref(mk), SPIF_SENDCHANGE
+            )
 
 
 def _restore_mousekeys() -> None:
     global _prev_mousekeys
     if _prev_mousekeys is not None:
         user32.SystemParametersInfoW(
-            SPI_SETMOUSEKEYS, ctypes.sizeof(MOUSEKEYS), ctypes.byref(_prev_mousekeys), 0
+            SPI_SETMOUSEKEYS, ctypes.sizeof(MOUSEKEYS), ctypes.byref(_prev_mousekeys), SPIF_SENDCHANGE
         )
         _prev_mousekeys = None
 
@@ -540,7 +547,7 @@ class InputHost:
                         removed_idx = self._screens.index(screen)
                         self._screens.remove(screen)
                         if self._active_idx == removed_idx:
-                            self._active_idx = -1
+                            self._switch_to_host(self._center_x, self._center_y)
                             print("[INPUT] Cliente ativo desconectou. Controle voltou ao Host.")
                         elif self._active_idx > removed_idx:
                             self._active_idx -= 1
@@ -751,17 +758,15 @@ class InputClient:
 
                 w, h = get_screen_size()
                 _ensure_cursor_visible_without_mouse()
-                _hide_system_cursor()
                 sock.sendall(pack_input_hello(w, h, self.hostname))
                 print(f"[INPUT] Conectado ao Host {self.host_ip}:{self.input_port} (tela {w}x{h})")
 
                 while not self._stop_event.is_set():
                     ev_type, a, b, c, d = unpack_input_event(sock)
                     if ev_type == EV_ENTER:
-                        _restore_system_cursor()
+                        print(f"[INPUT] Cursor entrou na tela ({a}, {b})")
                         _inject_mouse_move_abs(a, b, w, h)
                     elif ev_type == EV_MOUSE_ABS:
-                        _restore_system_cursor()
                         _inject_mouse_move_abs(a, b, w, h)
                     elif ev_type == EV_MOUSE_BTN:
                         _inject_mouse_button(a, bool(b))
@@ -770,7 +775,8 @@ class InputClient:
                     elif ev_type == EV_KEY:
                         _inject_key(a, b, bool(c), bool(d))
                     elif ev_type == EV_LEAVE:
-                        _hide_system_cursor()
+                        # Park cursor in bottom-left corner when leaving Client screen
+                        _inject_mouse_move_abs(0, h - 1, w, h)
             except (OSError, ProtocolError) as exc:
                 if not self._stop_event.is_set():
                     print(f"[INPUT] Conexão com Host perdida ({exc}). Reconectando em 3s...")
