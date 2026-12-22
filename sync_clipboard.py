@@ -103,6 +103,7 @@ class ClipboardSyncNode:
 
         self._server_sock: Optional[socket.socket] = None
         self._discovery: Optional[PeerDiscovery] = None
+        self._learned_peers: dict[str, tuple[str, int]] = {}
 
     def start(self) -> None:
         self._start_tcp_server()
@@ -183,6 +184,12 @@ class ClipboardSyncNode:
             if sender_id == self.node_id_bytes:
                 return
 
+            sender_hex = sender_id.hex()
+            if self._discovery:
+                self._discovery.register_peer(sender_hex, peer_ip, self.tcp_port)
+            elif sender_hex not in self._learned_peers:
+                self._learned_peers[sender_hex] = (peer_ip, self.tcp_port)
+
             with self._clip_lock:
                 if msg_type == TYPE_TEXT:
                     text = str(data)
@@ -226,11 +233,18 @@ class ClipboardSyncNode:
             for peer in self._discovery.get_active_peers():
                 if peer not in targets:
                     targets.append(peer)
+        for peer in self._learned_peers.values():
+            if peer not in targets:
+                targets.append(peer)
         return targets
 
     def _send_to_peers(self, kind: str, data: object) -> None:
         peers = self._get_target_peers()
         if not peers:
+            print(
+                f"[AVISO] Copiado localmente ({kind}), mas nenhum outro PC foi encontrado ainda. "
+                "Verifique o firewall ou use --peer <IP>."
+            )
             return
 
         for ip, port in peers:
