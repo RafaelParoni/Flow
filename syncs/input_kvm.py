@@ -40,6 +40,7 @@ SM_CYSCREEN = 1
 INPUT_MOUSE = 0
 INPUT_KEYBOARD = 1
 
+MOUSEEVENTF_MOVE = 0x0001
 MOUSEEVENTF_LEFTDOWN = 0x0002
 MOUSEEVENTF_LEFTUP = 0x0004
 MOUSEEVENTF_RIGHTDOWN = 0x0008
@@ -50,6 +51,7 @@ MOUSEEVENTF_XDOWN = 0x0080
 MOUSEEVENTF_XUP = 0x0100
 MOUSEEVENTF_WHEEL = 0x0800
 MOUSEEVENTF_HWHEEL = 0x1000
+MOUSEEVENTF_ABSOLUTE = 0x8000
 
 KEYEVENTF_EXTENDEDKEY = 0x0001
 KEYEVENTF_KEYUP = 0x0002
@@ -147,6 +149,9 @@ kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 user32.GetSystemMetrics.argtypes = [ctypes.c_int]
 user32.GetSystemMetrics.restype = ctypes.c_int
 
+user32.SetProcessDPIAware.argtypes = []
+user32.SetProcessDPIAware.restype = wintypes.BOOL
+
 user32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]
 user32.SetCursorPos.restype = wintypes.BOOL
 
@@ -179,6 +184,7 @@ kernel32.GetCurrentThreadId.restype = wintypes.DWORD
 
 
 def get_screen_size() -> tuple[int, int]:
+    user32.SetProcessDPIAware()
     w = max(1, int(user32.GetSystemMetrics(SM_CXSCREEN)))
     h = max(1, int(user32.GetSystemMetrics(SM_CYSCREEN)))
     return w, h
@@ -205,6 +211,23 @@ def pack_input_event(ev_type: int, a: int = 0, b: int = 0, c: int = 0, d: int = 
 def unpack_input_event(sock: socket.socket) -> tuple[int, int, int, int, int]:
     raw = recv_exact(sock, EVENT_STRUCT.size)
     return EVENT_STRUCT.unpack(raw)
+
+
+def _inject_mouse_move_abs(x: int, y: int, screen_w: int, screen_h: int) -> None:
+    clamped_x = max(0, min(screen_w - 1, x))
+    clamped_y = max(0, min(screen_h - 1, y))
+    norm_x = int(clamped_x * 65535 / max(1, screen_w - 1))
+    norm_y = int(clamped_y * 65535 / max(1, screen_h - 1))
+    inp = INPUT(type=INPUT_MOUSE)
+    inp.union.mi = MOUSEINPUT(
+        dx=norm_x,
+        dy=norm_y,
+        mouseData=0,
+        dwFlags=MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE,
+        time=0,
+        dwExtraInfo=0,
+    )
+    user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
 
 
 def _inject_mouse_button(button: int, is_down: bool) -> None:
@@ -610,7 +633,7 @@ class InputClient:
                 while not self._stop_event.is_set():
                     ev_type, a, b, c, d = unpack_input_event(sock)
                     if ev_type in (EV_MOUSE_ABS, EV_ENTER):
-                        user32.SetCursorPos(a, b)
+                        _inject_mouse_move_abs(a, b, w, h)
                     elif ev_type == EV_MOUSE_BTN:
                         _inject_mouse_button(a, bool(b))
                     elif ev_type == EV_MOUSE_WHEEL:
