@@ -22,6 +22,7 @@ class FlowServiceManager:
         self._running = False
         self._active_role: Optional[str] = None
         self._components: list[object] = []
+        self._audio_recv: Optional[AudioReceiver] = None
 
     @property
     def is_running(self) -> bool:
@@ -60,8 +61,11 @@ class FlowServiceManager:
                 components.append(announcer)
 
                 if cfg.enable_audio:
-                    audio_recv = AudioReceiver(audio_port=cfg.audio_port)
+                    audio_recv = AudioReceiver(
+                        audio_port=cfg.audio_port, initial_prefs=cfg.client_prefs
+                    )
                     audio_recv.start()
+                    self._audio_recv = audio_recv
                     components.append(audio_recv)
 
                 if cfg.enable_inputs:
@@ -110,6 +114,7 @@ class FlowServiceManager:
         with self._lock:
             components = list(reversed(self._components))
             self._components.clear()
+            self._audio_recv = None
             self._running = False
             self._active_role = None
 
@@ -123,6 +128,13 @@ class FlowServiceManager:
 
         if components:
             print("[FLOW] Serviços encerrados.")
+
+    def set_client_audio(self, client_name: str, volume: int, muted: bool) -> None:
+        """Apply live volume (0..100) and mute state to the running AudioReceiver."""
+        with self._lock:
+            audio_recv = self._audio_recv
+        if audio_recv is not None:
+            audio_recv.set_client_audio(client_name, volume, muted)
 
     def restart(self, cfg: FlowConfig) -> None:
         self.stop()

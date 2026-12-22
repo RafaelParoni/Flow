@@ -290,8 +290,22 @@ class _FlowWebAPI:
                 }
             self.cfg.known_clients = names
             self.cfg.client_prefs = prefs
+            for cid, p in prefs.items():
+                self.service.set_client_audio(cid, p["volume"], p["muted"])
         save_config(self.cfg)
         self.logger.log("Configurações do servidor (Input/Áudio/Clipboard) salvas.", level="INFO")
+        return {"ok": True}
+
+    def set_client_audio(self, client_name: str, volume: int, muted: bool) -> dict:
+        cid = str(client_name).strip()
+        vol = max(0, min(100, int(volume)))
+        is_muted = bool(muted)
+        if cid:
+            pref = dict(self.cfg.client_prefs.get(cid, {}))
+            pref["volume"] = vol
+            pref["muted"] = is_muted
+            self.cfg.client_prefs[cid] = pref
+            self.service.set_client_audio(cid, vol, is_muted)
         return {"ok": True}
 
     def minimize_server_window(self) -> None:

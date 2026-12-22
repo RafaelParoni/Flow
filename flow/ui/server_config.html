@@ -876,12 +876,23 @@
       });
     }
 
-    function toggleClientMute(idx) { clients[idx].muted = !clients[idx].muted; renderAudioList(); }
+    function pushClientAudio(client) {
+      if (api() && client) {
+        api().set_client_audio(client.id, client.volume, client.muted);
+      }
+    }
+
+    function toggleClientMute(idx) {
+      clients[idx].muted = !clients[idx].muted;
+      pushClientAudio(clients[idx]);
+      renderAudioList();
+    }
 
     function updateClientVolume(idx, value) {
       const vol = Number(value);
       clients[idx].volume = vol;
       clients[idx].muted = vol === 0;
+      pushClientAudio(clients[idx]);
       const pctEl = document.querySelectorAll('#audio-client-list .vol-pct')[idx];
       if (pctEl) pctEl.textContent = `${vol}%`;
       const row = document.querySelectorAll('#audio-client-list .client-row')[idx];
@@ -889,7 +900,11 @@
     }
 
     function setAllAudioMuted(muted) {
-      clients.forEach(c => { c.muted = muted; if (!muted && c.volume === 0) c.volume = 70; });
+      clients.forEach(c => {
+        c.muted = muted;
+        if (!muted && c.volume === 0) c.volume = 70;
+        pushClientAudio(c);
+      });
       renderAudioList();
       showToast(muted ? 'Todos os clientes silenciados' : 'Áudio ativado para todos');
     }

@@ -13,7 +13,7 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
-from flow.audio_stream import pack_audio_header, unpack_audio_header
+from flow.audio_stream import AudioReceiver, apply_pcm_gain, pack_audio_header, unpack_audio_header
 from flow.clipboard_hub import ClipboardClient, ClipboardHost
 from flow.clipboard_win import ClipboardError, get_sequence_number, read_clipboard, set_files, set_text
 from flow.config import FlowConfig, load_config, save_config
@@ -167,6 +167,29 @@ class TestAudioHeader(unittest.TestCase):
         conn.close()
 
         self.assertEqual((rate, ch, width, name), (48000, 2, 2, "CLIENTE-SALA"))
+
+    def test_pcm_volume_and_mute_control(self) -> None:
+        import array
+
+        samples = array.array("h", [1000, -1000, 20000, -20000])
+        raw = samples.tobytes()
+
+        self.assertEqual(apply_pcm_gain(raw, 1.0, 2), raw)
+        self.assertEqual(apply_pcm_gain(raw, 0.0, 2), b"\x00" * len(raw))
+
+        half = array.array("h")
+        half.frombytes(apply_pcm_gain(raw, 0.5, 2))
+        self.assertEqual(list(half), [500, -500, 10000, -10000])
+
+        recv = AudioReceiver(initial_prefs={"PC-SALA": {"volume": 60, "muted": False}})
+        self.assertAlmostEqual(recv.get_client_gain("PC-SALA"), 0.6)
+        self.assertAlmostEqual(recv.get_client_gain("pc-sala"), 0.6)
+
+        recv.set_client_audio("PC-SALA", 80, True)
+        self.assertEqual(recv.get_client_gain("PC-SALA"), 0.0)
+
+        recv.set_client_audio("PC-SALA", 40, False)
+        self.assertAlmostEqual(recv.get_client_gain("PC-SALA"), 0.4)
 
 
 class TestInputKvm(unittest.TestCase):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import array
 import socket
 import struct
 import threading
@@ -52,10 +53,30 @@ def _find_default_loopback(pa) -> dict:
     raise RuntimeError("Dispositivo de loopback WASAPI padrão não encontrado.")
 
 
+def apply_pcm_gain(pcm: bytes, gain: float, sample_width: int = 2) -> bytes:
+    """Scale raw PCM audio samples by gain (0.0..1.0) using pure stdlib."""
+    if gain <= 0.0:
+        return b"\x00" * len(pcm)
+    if gain >= 1.0:
+        return pcm
+    if sample_width == 2:
+        samples = array.array("h")
+        samples.frombytes(pcm)
+        for i in range(len(samples)):
+            val = int(samples[i] * gain)
+            if val > 32767:
+                val = 32767
+            elif val < -32768:
+                val = -32768
+            samples[i] = val
+        return samples.tobytes()
+    return pcm
+
+
 class AudioReceiver:
     """Runs on the Host: accepts audio streams from multiple Clients and plays them."""
 
-    def __init__(self, audio_port: int = 50507) -> None:
+    def __init__(self, audio_port: int = 50507, initial_prefs: Optional[dict[str, dict]] = None) -> None:
         self.audio_port = audio_port
         self._stop_event = threading.Event()
         self._server_sock: Optional[socket.socket] = None
@@ -63,6 +84,37 @@ class AudioReceiver:
         self._clients_lock = threading.Lock()
         self._client_socks: set[socket.socket] = set()
         self._client_threads: set[threading.Thread] = set()
+        # Per-client gain preferences: client_name_lower -> (volume_0_100, muted)
+        self._prefs_lock = threading.Lock()
+        self._gain_prefs: dict[str, tuple[int, bool]] = {}
+        if initial_prefs:
+            for name, pref in initial_prefs.items():
+                if isinstance(pref, dict):
+                    self.set_client_audio(
+                        name,
+                        int(pref.get("volume", 80)),
+                        bool(pref.get("muted", False)),
+                    )
+
+    def set_client_audio(self, client_name: str, volume: int, muted: bool) -> None:
+        """Update volume (0..100) and mute state for a client in real time."""
+        key = client_name.strip().lower()
+        vol = max(0, min(100, int(volume)))
+        with self._prefs_lock:
+            self._gain_prefs[key] = (vol, bool(muted))
+
+    def get_client_gain(self, client_name: str, ip: str = "") -> float:
+        """Return effective linear gain (0.0..1.0) for a client."""
+        with self._prefs_lock:
+            entry = self._gain_prefs.get(client_name.strip().lower())
+            if entry is None and ip:
+                entry = self._gain_prefs.get(ip.strip().lower())
+        if entry is None:
+            return 1.0
+        vol, muted = entry
+        if muted or vol <= 0:
+            return 0.0
+        return vol / 100.0
 
     def start(self) -> bool:
         if pyaudio is None:
@@ -169,6 +221,11 @@ class AudioReceiver:
                 pcm = recv_exact(conn, chunk_len)
                 if self._stop_event.is_set():
                     break
+                gain = self.get_client_gain(name, ip)
+                if gain <= 0.0:
+                    pcm = b"\x00" * len(pcm)
+                elif gain < 1.0:
+                    pcm = apply_pcm_gain(pcm, gain, sample_width)
                 stream.write(pcm)
         except (OSError, ProtocolError):
             pass
