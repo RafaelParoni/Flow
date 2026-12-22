@@ -957,14 +957,24 @@
       });
     }
 
+    function pushClientClipboard(client) {
+      if (api() && client) {
+        api().set_client_clipboard(client.id, client.clipboardEnabled);
+      }
+    }
+
     function toggleClientClipboard(idx, enabled) {
       clients[idx].clipboardEnabled = enabled;
+      pushClientClipboard(clients[idx]);
       renderClipboardList();
       showToast(`${clients[idx].id}: clipboard ${enabled ? 'ativado' : 'desativado'}`);
     }
 
     function setAllClipboard(enabled) {
-      clients.forEach(c => { c.clipboardEnabled = enabled; });
+      clients.forEach(c => {
+        c.clipboardEnabled = enabled;
+        pushClientClipboard(c);
+      });
       renderClipboardList();
       showToast(enabled ? 'Sincronização ativada para todos' : 'Sincronização desativada para todos');
     }

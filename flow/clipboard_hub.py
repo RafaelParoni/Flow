@@ -123,7 +123,12 @@ class _ClientConn:
 class ClipboardHost(_ClipboardWatcherMixin):
     """Central Host that syncs clipboard with unlimited connected Clients."""
 
-    def __init__(self, tcp_port: int = 50505, poll_interval: float = 0.25) -> None:
+    def __init__(
+        self,
+        tcp_port: int = 50505,
+        poll_interval: float = 0.25,
+        initial_prefs: Optional[dict[str, dict]] = None,
+    ) -> None:
         self.tcp_port = tcp_port
         self.poll_interval = poll_interval
         self.node_uuid = uuid.uuid4()
@@ -141,6 +146,27 @@ class ClipboardHost(_ClipboardWatcherMixin):
         self._server_sock: Optional[socket.socket] = None
         self._clients: dict[bytes, _ClientConn] = {}
         self._clients_lock = threading.Lock()
+        # Per-client clipboard sync toggle: name_or_ip_lower -> enabled
+        self._prefs_lock = threading.Lock()
+        self._clipboard_prefs: dict[str, bool] = {}
+        if initial_prefs:
+            for name, pref in initial_prefs.items():
+                if isinstance(pref, dict) and "clipboard_enabled" in pref:
+                    self.set_client_clipboard(name, bool(pref["clipboard_enabled"]))
+
+    def set_client_clipboard(self, client_name: str, enabled: bool) -> None:
+        """Enable or disable clipboard sync for a client in real time."""
+        key = client_name.strip().lower()
+        with self._prefs_lock:
+            self._clipboard_prefs[key] = bool(enabled)
+
+    def is_client_enabled(self, client_name: str, ip: str = "") -> bool:
+        """Return True if clipboard sync is enabled for this client (defaults to True)."""
+        with self._prefs_lock:
+            val = self._clipboard_prefs.get(client_name.strip().lower())
+            if val is None and ip:
+                val = self._clipboard_prefs.get(ip.strip().lower())
+        return True if val is None else val
 
     def start(self) -> None:
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -219,10 +245,15 @@ class ClipboardHost(_ClipboardWatcherMixin):
                     client_id = sender_id
 
                 label = ip
+                client_hostname = ""
                 with self._clients_lock:
                     c = self._clients.get(client_id)
                     if c and c.hostname:
+                        client_hostname = c.hostname
                         label = f"{c.hostname} ({ip})"
+
+                if not self.is_client_enabled(client_hostname, ip):
+                    continue
 
                 try:
                     self._apply_received_to_clipboard(label, msg_type, data)
@@ -265,7 +296,11 @@ class ClipboardHost(_ClipboardWatcherMixin):
 
     def _broadcast(self, origin_id: bytes, kind: str, data: object) -> None:
         with self._clients_lock:
-            targets = [c for cid, c in self._clients.items() if cid != origin_id]
+            targets = [
+                c
+                for cid, c in self._clients.items()
+                if cid != origin_id and self.is_client_enabled(c.hostname, c.ip)
+            ]
 
         for client in targets:
             threading.Thread(

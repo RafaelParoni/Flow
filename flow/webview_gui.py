@@ -224,7 +224,7 @@ class _FlowWebAPI:
             height=575,
             resizable=False,
             frameless=True,
-            easy_drag=True,
+            easy_drag=False,
             background_color="#0b1220",
             js_api=self,
         )
@@ -292,6 +292,7 @@ class _FlowWebAPI:
             self.cfg.client_prefs = prefs
             for cid, p in prefs.items():
                 self.service.set_client_audio(cid, p["volume"], p["muted"])
+                self.service.set_client_clipboard(cid, p["clipboard_enabled"])
         save_config(self.cfg)
         self.logger.log("Configurações do servidor (Input/Áudio/Clipboard) salvas.", level="INFO")
         return {"ok": True}
@@ -306,6 +307,16 @@ class _FlowWebAPI:
             pref["muted"] = is_muted
             self.cfg.client_prefs[cid] = pref
             self.service.set_client_audio(cid, vol, is_muted)
+        return {"ok": True}
+
+    def set_client_clipboard(self, client_name: str, enabled: bool) -> dict:
+        cid = str(client_name).strip()
+        is_enabled = bool(enabled)
+        if cid:
+            pref = dict(self.cfg.client_prefs.get(cid, {}))
+            pref["clipboard_enabled"] = is_enabled
+            self.cfg.client_prefs[cid] = pref
+            self.service.set_client_clipboard(cid, is_enabled)
         return {"ok": True}
 
     def minimize_server_window(self) -> None:
@@ -339,7 +350,7 @@ class _FlowWebAPI:
             height=640,
             resizable=False,
             frameless=True,
-            easy_drag=True,
+            easy_drag=False,
             background_color="#0b1220",
             js_api=self,
         )
@@ -397,7 +408,7 @@ def run_webview_gui() -> int:
         height=545,
         resizable=False,
         frameless=True,
-        easy_drag=True,
+        easy_drag=False,
         background_color="#0b1220",
         js_api=api,
         hidden=cfg.start_minimized,

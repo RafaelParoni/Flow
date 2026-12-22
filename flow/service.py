@@ -23,6 +23,7 @@ class FlowServiceManager:
         self._active_role: Optional[str] = None
         self._components: list[object] = []
         self._audio_recv: Optional[AudioReceiver] = None
+        self._clip_host: Optional[ClipboardHost] = None
 
     @property
     def is_running(self) -> bool:
@@ -44,9 +45,12 @@ class FlowServiceManager:
 
             if cfg.role == "host":
                 if cfg.enable_clipboard:
-                    clip_host = ClipboardHost(tcp_port=cfg.tcp_port)
+                    clip_host = ClipboardHost(
+                        tcp_port=cfg.tcp_port, initial_prefs=cfg.client_prefs
+                    )
                     clip_host.start()
                     node_id = clip_host.node_id_str
+                    self._clip_host = clip_host
                     components.append(clip_host)
 
                 announcer = HostAnnouncer(
@@ -115,6 +119,7 @@ class FlowServiceManager:
             components = list(reversed(self._components))
             self._components.clear()
             self._audio_recv = None
+            self._clip_host = None
             self._running = False
             self._active_role = None
 
@@ -135,6 +140,13 @@ class FlowServiceManager:
             audio_recv = self._audio_recv
         if audio_recv is not None:
             audio_recv.set_client_audio(client_name, volume, muted)
+
+    def set_client_clipboard(self, client_name: str, enabled: bool) -> None:
+        """Enable or disable clipboard sync for a client on the running ClipboardHost."""
+        with self._lock:
+            clip_host = self._clip_host
+        if clip_host is not None:
+            clip_host.set_client_clipboard(client_name, enabled)
 
     def restart(self, cfg: FlowConfig) -> None:
         self.stop()

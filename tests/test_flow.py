@@ -435,6 +435,22 @@ class TestMultiClientClipboardHub(unittest.TestCase):
                 c3.stop()
                 host.stop()
 
+    def test_per_client_clipboard_enable_disable(self) -> None:
+        host = ClipboardHost(
+            tcp_port=0,
+            poll_interval=10.0,
+            initial_prefs={"PC-BLOQUEADO": {"clipboard_enabled": False}},
+        )
+        self.assertFalse(host.is_client_enabled("PC-BLOQUEADO"))
+        self.assertFalse(host.is_client_enabled("pc-bloqueado"))
+        self.assertTrue(host.is_client_enabled("PC-LIBERADO"))
+
+        host.set_client_clipboard("PC-BLOQUEADO", True)
+        self.assertTrue(host.is_client_enabled("PC-BLOQUEADO"))
+
+        host.set_client_clipboard("PC-LIBERADO", False)
+        self.assertFalse(host.is_client_enabled("PC-LIBERADO"))
+
 
 class TestWindowsClipboard(unittest.TestCase):
     def test_clipboard_read_does_not_crash(self) -> None:
