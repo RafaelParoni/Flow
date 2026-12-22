@@ -379,8 +379,8 @@ def run_webview_gui() -> int:
     window = webview.create_window(
         "Flow",
         url=UI_HTML_PATH.as_uri(),
-        width=740,
-        height=472,
+        width=790,
+        height=545,
         resizable=False,
         frameless=True,
         easy_drag=True,
