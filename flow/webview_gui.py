@@ -200,24 +200,42 @@ class _FlowWebAPI:
                 pass
         return {"ok": True}
 
-    def close_config_window(self) -> None:
-        if self._config_window is not None:
-            win = self._config_window
-            self._config_window = None
+    def _destroy_window_async(self, win) -> None:
+        def _do_destroy() -> None:
             try:
                 win.destroy()
             except Exception:
                 pass
 
+        t = threading.Timer(0.05, _do_destroy)
+        t.daemon = True
+        t.start()
+
+    def _window_alive(self, win) -> bool:
+        if win is None or webview is None:
+            return False
+        try:
+            return win in webview.windows
+        except Exception:
+            return False
+
+    def close_config_window(self) -> None:
+        win = self._config_window
+        self._config_window = None
+        if win is not None:
+            self._destroy_window_async(win)
+
     def open_pc_settings(self) -> None:
-        if self._config_window is not None:
+        if self._window_alive(self._config_window):
             try:
                 self._config_window.show()
                 return
             except Exception:
                 self._config_window = None
+        else:
+            self._config_window = None
 
-        self._config_window = webview.create_window(
+        win = webview.create_window(
             "Flow — Configuração",
             url=CONFIG_HTML_PATH.as_uri(),
             width=510,
@@ -228,6 +246,16 @@ class _FlowWebAPI:
             background_color="#0b1220",
             js_api=self,
         )
+
+        def _on_closed() -> None:
+            if self._config_window is win:
+                self._config_window = None
+
+        try:
+            win.events.closed += _on_closed
+        except Exception:
+            pass
+        self._config_window = win
 
     def get_server_settings(self) -> dict:
         monitors = [
@@ -327,23 +355,22 @@ class _FlowWebAPI:
                 pass
 
     def close_server_window(self) -> None:
-        if self._server_window is not None:
-            win = self._server_window
-            self._server_window = None
-            try:
-                win.destroy()
-            except Exception:
-                pass
+        win = self._server_window
+        self._server_window = None
+        if win is not None:
+            self._destroy_window_async(win)
 
     def open_server_settings(self) -> None:
-        if self._server_window is not None:
+        if self._window_alive(self._server_window):
             try:
                 self._server_window.show()
                 return
             except Exception:
                 self._server_window = None
+        else:
+            self._server_window = None
 
-        self._server_window = webview.create_window(
+        win = webview.create_window(
             "Flow — Configurações do servidor",
             url=SERVER_HTML_PATH.as_uri(),
             width=840,
@@ -354,6 +381,16 @@ class _FlowWebAPI:
             background_color="#0b1220",
             js_api=self,
         )
+
+        def _on_closed() -> None:
+            if self._server_window is win:
+                self._server_window = None
+
+        try:
+            win.events.closed += _on_closed
+        except Exception:
+            pass
+        self._server_window = win
 
     def open_logs(self) -> None:
         self._run_tk_dialog("open_log_window")
