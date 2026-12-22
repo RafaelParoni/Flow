@@ -309,29 +309,42 @@ class MouseKeysGuard:
         ok = user32.SystemParametersInfoW(SPI_GETMOUSEKEYS, ctypes.sizeof(MOUSEKEYS), ctypes.byref(mk), 0)
         return mk if ok else None
 
-    def engage(self) -> bool:
-        if self.active:
+    def engage(self, force: bool = False) -> bool:
+        if self.active and not force:
             return True
         current = self._read()
         if current is None:
             return False
-        if current.dwFlags & MKF_MOUSEKEYSON:
-            self._saved = None  # já estava ligado pelo usuário
-            self.active = True
-            return True
 
-        self._saved = MOUSEKEYS.from_buffer_copy(current)
+        # Salva o estado original apenas na primeira ativação.
+        if not self.active:
+            if current.dwFlags & MKF_MOUSEKEYSON:
+                self._saved = None  # já estava ligado pelo usuário
+            else:
+                self._saved = MOUSEKEYS.from_buffer_copy(current)
+
         wanted = MOUSEKEYS.from_buffer_copy(current)
         wanted.dwFlags |= MKF_MOUSEKEYSON | MKF_AVAILABLE
         if wanted.iMaxSpeed == 0:
             wanted.iMaxSpeed = 80
         if wanted.iTimeToMaxSpeed == 0:
             wanted.iTimeToMaxSpeed = 3000
+
+        # Quando force=True (ex.: ao entrar na tela do Cliente ou após hotplug USB / Parsec),
+        # o DWM do Windows pode estar com o sprite do cursor resetado mesmo com o flag ligado.
+        # Alternar off -> on força o Windows a re-renderizar o ponteiro nativo imediatamente.
+        if force and (current.dwFlags & MKF_MOUSEKEYSON):
+            off_state = MOUSEKEYS.from_buffer_copy(wanted)
+            off_state.dwFlags &= ~MKF_MOUSEKEYSON
+            user32.SystemParametersInfoW(
+                SPI_SETMOUSEKEYS, ctypes.sizeof(MOUSEKEYS), ctypes.byref(off_state), SPIF_SENDCHANGE
+            )
+
         ok = user32.SystemParametersInfoW(
             SPI_SETMOUSEKEYS, ctypes.sizeof(MOUSEKEYS), ctypes.byref(wanted), SPIF_SENDCHANGE
         )
         self.active = bool(ok)
-        if not ok:
+        if not ok and self._saved is not None:
             self._saved = None
         return self.active
 
@@ -723,7 +736,7 @@ class InputInjector:
         self._desktop = get_virtual_desktop()  # monitores podem ter mudado
         self._on_screen = True
         if self._should_force_cursor():
-            self._mousekeys.engage()
+            self._mousekeys.engage(force=True)
         self._ensure_show_cursor()
         self._emit_abs(x, y)
         self._emit_wake()
@@ -745,7 +758,7 @@ class InputInjector:
         if state is None or (state.showing and not state.suppressed):
             return
         if self.mousekeys_mode != "never":
-            self._mousekeys.engage()
+            self._mousekeys.engage(force=True)
         self._emit_wake()
         self.backend.flush()
 
