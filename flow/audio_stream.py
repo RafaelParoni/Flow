@@ -60,6 +60,9 @@ class AudioReceiver:
         self._stop_event = threading.Event()
         self._server_sock: Optional[socket.socket] = None
         self._pa = None
+        self._clients_lock = threading.Lock()
+        self._client_socks: set[socket.socket] = set()
+        self._client_threads: set[threading.Thread] = set()
 
     def start(self) -> bool:
         if pyaudio is None:
@@ -86,11 +89,29 @@ class AudioReceiver:
                 self._server_sock.close()
             except OSError:
                 pass
-        if self._pa is not None:
+            self._server_sock = None
+
+        with self._clients_lock:
+            socks = list(self._client_socks)
+            threads = list(self._client_threads)
+
+        for s in socks:
             try:
-                self._pa.terminate()
-            except Exception:
+                s.close()
+            except OSError:
                 pass
+
+        for t in threads:
+            if t is not threading.current_thread():
+                t.join(timeout=1.5)
+
+        still_alive = any(t.is_alive() for t in threads if t is not threading.current_thread())
+        if self._pa is not None:
+            if not still_alive:
+                try:
+                    self._pa.terminate()
+                except Exception:
+                    pass
             self._pa = None
 
     def _accept_loop(self) -> None:
@@ -102,11 +123,15 @@ class AudioReceiver:
                 continue
             except OSError:
                 break
-            threading.Thread(
+            t = threading.Thread(
                 target=self._handle_audio_client,
                 args=(conn, addr),
                 daemon=True,
-            ).start()
+            )
+            with self._clients_lock:
+                self._client_socks.add(conn)
+                self._client_threads.add(t)
+            t.start()
 
     def _handle_audio_client(self, conn: socket.socket, addr: tuple[str, int]) -> None:
         ip = addr[0]
@@ -116,6 +141,8 @@ class AudioReceiver:
             conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             conn.settimeout(15.0)
             sample_rate, channels, sample_width, name = unpack_audio_header(conn)
+            if self._stop_event.is_set() or self._pa is None:
+                return
             if name:
                 label = f"{name} ({ip})"
             print(
@@ -123,7 +150,6 @@ class AudioReceiver:
                 f"({sample_rate} Hz, {channels} ch)"
             )
 
-            assert self._pa is not None
             fmt = self._pa.get_format_from_width(sample_width)
             stream = self._pa.open(
                 format=fmt,
@@ -141,11 +167,14 @@ class AudioReceiver:
                 if chunk_len > 4 * 1024 * 1024:
                     raise ProtocolError("Pacote de áudio excede limite.")
                 pcm = recv_exact(conn, chunk_len)
+                if self._stop_event.is_set():
+                    break
                 stream.write(pcm)
         except (OSError, ProtocolError):
             pass
         except Exception as exc:
-            print(f"[ÁUDIO ERRO de {label}] {exc}")
+            if not self._stop_event.is_set():
+                print(f"[ÁUDIO ERRO de {label}] {exc}")
         finally:
             print(f"[ÁUDIO] Stream encerrado: {label}")
             if stream is not None:
@@ -158,6 +187,9 @@ class AudioReceiver:
                 conn.close()
             except OSError:
                 pass
+            with self._clients_lock:
+                self._client_socks.discard(conn)
+                self._client_threads.discard(threading.current_thread())
 
 
 class AudioSender:
@@ -169,6 +201,7 @@ class AudioSender:
         self.hostname = socket.gethostname()
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
+        self._active_sock: Optional[socket.socket] = None
 
     def start(self) -> bool:
         if pyaudio is None:
@@ -184,6 +217,14 @@ class AudioSender:
 
     def stop(self) -> None:
         self._stop_event.set()
+        if self._active_sock is not None:
+            try:
+                self._active_sock.close()
+            except OSError:
+                pass
+            self._active_sock = None
+        if self._thread is not None and self._thread is not threading.current_thread():
+            self._thread.join(timeout=1.5)
 
     def _stream_loop(self) -> None:
         pa = pyaudio.PyAudio()
@@ -200,6 +241,7 @@ class AudioSender:
 
             while not self._stop_event.is_set():
                 sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                self._active_sock = sock
                 sock.settimeout(10.0)
                 stream = None
                 try:

@@ -1,4 +1,4 @@
-"""Main desktop GUI for Flow (Tkinter + native Windows system tray)."""
+"""Flow desktop GUI styled exactly after the dark-slate + cyan mockup."""
 
 from __future__ import annotations
 
@@ -22,7 +22,48 @@ from flow.discovery import get_default_ipv4, get_local_ipv4s
 from flow.input_injector import list_monitors
 from flow.logger import FlowLogger, StdoutLogStream
 from flow.service import FlowServiceManager
+from flow.theme import (
+    ACCENT,
+    ACCENT_TEXT,
+    BG_APP,
+    BG_BUTTON,
+    BG_CARD,
+    BG_CARD_ACTIVE,
+    BG_HOVER,
+    BG_INPUT,
+    BG_IP_PILL,
+    BG_PILL,
+    BORDER,
+    BORDER_ACTIVE,
+    BORDER_IP_PILL,
+    BORDER_SUBTLE,
+    FONT_FAMILY,
+    FONT_MONO,
+    GRID_CLIENT_BG,
+    GRID_CLIENT_FG,
+    GRID_EMPTY_BG,
+    GRID_EMPTY_BORDER,
+    GRID_HOST_BG,
+    GRID_HOST_FG,
+    ModernCheckbox,
+    ModernRadio,
+    ModernTogglePill,
+    SUCCESS,
+    TEXT_MUTED,
+    TEXT_PRIMARY,
+    TEXT_SECONDARY,
+    apply_dark_titlebar,
+    apply_theme,
+    ensure_taskbar_icon,
+    make_card,
+    minimize_window,
+)
 from flow.tray import SystemTrayIcon
+
+WIN_W = 760
+WIN_H = 490
+CFG_PLACEHOLDER = "Nenhum arquivo selecionado"
+IP_PLACEHOLDER = "Ex: 192.168.15.114"
 
 
 def _open_folder(path) -> None:
@@ -37,15 +78,88 @@ def _open_folder(path) -> None:
         messagebox.showerror("Flow", f"Não foi possível abrir a pasta:\n{exc}")
 
 
+class _StyledEntry(ttk.Entry):
+    """Entry with clean placeholder text that doesn't pollute real values."""
+
+    def __init__(self, parent: tk.Misc, variable: tk.StringVar, placeholder: str = "", **kw) -> None:
+        self._real_var = variable
+        self._placeholder = placeholder
+        self._showing_placeholder = False
+        super().__init__(parent, **kw)
+
+        self.bind("<FocusIn>", self._on_focus_in)
+        self.bind("<FocusOut>", self._on_focus_out)
+        self._refresh_from_var()
+
+    def _refresh_from_var(self) -> None:
+        val = self._real_var.get()
+        if val:
+            self._showing_placeholder = False
+            self.delete(0, "end")
+            self.insert(0, val)
+        else:
+            self._show_placeholder()
+
+    def _show_placeholder(self) -> None:
+        self._showing_placeholder = True
+        was_disabled = str(self.cget("state")) == "disabled"
+        if was_disabled:
+            super().configure(state="normal")
+        self.delete(0, "end")
+        if self._placeholder:
+            self.insert(0, self._placeholder)
+        if was_disabled:
+            super().configure(state="disabled")
+
+    def _on_focus_in(self, _e: tk.Event) -> None:
+        if self._showing_placeholder:
+            self.delete(0, "end")
+            self._showing_placeholder = False
+
+    def _on_focus_out(self, _e: tk.Event) -> None:
+        text = self.get().strip()
+        if not text:
+            self._real_var.set("")
+            self._show_placeholder()
+        else:
+            self._showing_placeholder = False
+            self._real_var.set(text)
+
+    def get_real_value(self) -> str:
+        if self._showing_placeholder:
+            return ""
+        return self.get().strip()
+
+    def set_real_value(self, value: str) -> None:
+        self._real_var.set(value)
+        was_disabled = str(self.cget("state")) == "disabled"
+        if was_disabled:
+            super().configure(state="normal")
+        self.delete(0, "end")
+        if value:
+            self._showing_placeholder = False
+            self.insert(0, value)
+        else:
+            self._show_placeholder()
+        if was_disabled:
+            super().configure(state="disabled")
+
+
 class FlowApp:
-    """Flow main window and background tray controller."""
+    """Flow main window matching the mockup and background tray controller."""
 
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.root.title("Flow")
-        self.root.minsize(460, 0)
         self.root.resizable(False, False)
+        self.root.overrideredirect(True)
         self.root.protocol("WM_DELETE_WINDOW", self.hide_to_tray)
+
+        sw = self.root.winfo_screenwidth()
+        sh = self.root.winfo_screenheight()
+        self.root.geometry(f"{WIN_W}x{WIN_H}+{(sw - WIN_W) // 2}+{(sh - WIN_H) // 2}")
+
+        apply_theme(self.root)
 
         self.cfg: FlowConfig = load_config()
         self.logger = FlowLogger(log_level=self.cfg.log_level)
@@ -66,6 +180,7 @@ class FlowApp:
         self._log_text: Optional[scrolledtext.ScrolledText] = None
         self._host_cfg_window: Optional[tk.Toplevel] = None
         self._pc_cfg_window: Optional[tk.Toplevel] = None
+        self._drag_offset = (0, 0)
 
         # Tk variables
         self.role_var = tk.StringVar(value=self.cfg.role)
@@ -80,18 +195,79 @@ class FlowApp:
         self._build_ui()
         self._on_role_changed()
         self.logger.add_listener(self._on_log_line)
+        apply_dark_titlebar(self.root)
+        ensure_taskbar_icon(self.root)
+        self.root.after(20, lambda: ensure_taskbar_icon(self.root))
 
         if self.cfg.start_minimized:
             self.root.after(50, self.hide_to_tray)
 
-    def _build_ui(self) -> None:
-        self.root.columnconfigure(0, weight=1)
-        container = ttk.Frame(self.root, padding=16)
-        container.grid(row=0, column=0, sticky="nsew")
-        container.columnconfigure(0, weight=1)
+    def _start_drag(self, event: tk.Event) -> None:
+        self._drag_offset = (event.x_root - self.root.winfo_x(), event.y_root - self.root.winfo_y())
 
-        # Botão "Flow" com menu dropdown
-        flow_menubtn = ttk.Menubutton(container, text="Flow", direction="below")
+    def _do_drag(self, event: tk.Event) -> None:
+        x = event.x_root - self._drag_offset[0]
+        y = event.y_root - self._drag_offset[1]
+        self.root.geometry(f"+{x}+{y}")
+
+    def _set_status(self, text: str, running: bool) -> None:
+        self.status_var.set(text)
+        if text == "Reiniciando...":
+            pill_bg, pill_border, dot_fg, text_fg = "#2c271c", "#6b5620", "#fbbf24", "#fde68a"
+        elif running:
+            pill_bg, pill_border, dot_fg, text_fg = "#112a3d", "#1c5772", SUCCESS, TEXT_PRIMARY
+        else:
+            pill_bg, pill_border, dot_fg, text_fg = "#192434", "#253445", TEXT_MUTED, TEXT_SECONDARY
+        self._status_dot.configure(bg=pill_bg, fg=dot_fg)
+        self._status_text.configure(bg=pill_bg, fg=text_fg)
+        parent = self._status_dot.master
+        if isinstance(parent, tk.Frame):
+            parent.configure(bg=pill_bg, highlightbackground=pill_border)
+
+    def _paint_bg_recursive(self, widget: tk.Misc, bg: str) -> None:
+        for child in widget.winfo_children():
+            if isinstance(child, (ModernCheckbox, ModernRadio)):
+                child.set_bg(bg)
+            elif isinstance(child, tk.Frame) and child not in (self._host_ip_pill, self._client_name_pill):
+                child.configure(bg=bg)
+                self._paint_bg_recursive(child, bg)
+            elif isinstance(child, tk.Label) and child not in (
+                self._default_ip_lbl,
+                self._client_name_lbl,
+            ):
+                child.configure(bg=bg)
+
+    def _build_ui(self) -> None:
+        outer = tk.Frame(
+            self.root,
+            bg=BG_APP,
+            highlightbackground="#1C2938",
+            highlightthickness=1,
+            bd=0,
+        )
+        outer.pack(fill="both", expand=True)
+
+        # --- Top header bar ---
+        top_bar = tk.Frame(outer, bg=BG_APP, padx=22, pady=16)
+        top_bar.pack(fill="x")
+        top_bar.bind("<ButtonPress-1>", self._start_drag)
+        top_bar.bind("<B1-Motion>", self._do_drag)
+
+        flow_menubtn = tk.Menubutton(
+            top_bar,
+            text="Flow ▾",
+            bg=BG_APP,
+            fg=TEXT_PRIMARY,
+            activebackground=BG_HOVER,
+            activeforeground=TEXT_PRIMARY,
+            font=(FONT_FAMILY, 11, "bold"),
+            bd=0,
+            highlightthickness=0,
+            padx=6,
+            pady=2,
+            cursor="hand2",
+            relief="flat",
+        )
         flow_menu = tk.Menu(flow_menubtn, tearoff=False)
         flow_menu.add_command(label="Configurações do PC", command=self.open_pc_settings)
         flow_menu.add_command(label="Log", command=self.open_log_window)
@@ -99,137 +275,326 @@ class FlowApp:
         flow_menu.add_command(label="Esconder", command=self.hide_to_tray)
         flow_menu.add_command(label="Sair", command=self.exit_app)
         flow_menubtn.configure(menu=flow_menu)
-        flow_menubtn.grid(row=0, column=0, sticky="w", pady=(0, 10))
+        flow_menubtn.pack(side="left", padx=(0, 14))
 
-        # --- Primeiro campo: Host ou Cliente ---
-        mode_frame = ttk.LabelFrame(container, text="Modo", padding=10)
-        mode_frame.grid(row=2, column=0, sticky="ew", pady=(0, 10))
-        mode_frame.columnconfigure(1, weight=1)
+        # Status pill right next to Flow ▾
+        status_pill = tk.Frame(
+            top_bar,
+            bg=BG_PILL,
+            highlightbackground="#253445",
+            highlightthickness=1,
+            padx=12,
+            pady=4,
+        )
+        status_pill.pack(side="left")
+        status_pill.bind("<ButtonPress-1>", self._start_drag)
+        status_pill.bind("<B1-Motion>", self._do_drag)
 
-        # Opção Host
-        host_rb = ttk.Radiobutton(
-            mode_frame,
+        self._status_dot = tk.Label(
+            status_pill, text="●", bg=BG_PILL, fg="#64748B", font=(FONT_FAMILY, 8)
+        )
+        self._status_dot.pack(side="left", padx=(0, 6))
+        self._status_dot.bind("<ButtonPress-1>", self._start_drag)
+        self._status_dot.bind("<B1-Motion>", self._do_drag)
+
+        self._status_text = tk.Label(
+            status_pill,
+            textvariable=self.status_var,
+            bg=BG_PILL,
+            fg=TEXT_SECONDARY,
+            font=(FONT_FAMILY, 9),
+        )
+        self._status_text.pack(side="left")
+        self._status_text.bind("<ButtonPress-1>", self._start_drag)
+        self._status_text.bind("<B1-Motion>", self._do_drag)
+
+        # Window controls on top-right: Minimize (—) and Hide/Close (×)
+        win_btns = tk.Frame(top_bar, bg=BG_APP)
+        win_btns.pack(side="right")
+
+        min_btn = tk.Label(
+            win_btns,
+            text="—",
+            bg=BG_APP,
+            fg=TEXT_SECONDARY,
+            font=(FONT_FAMILY, 10),
+            cursor="hand2",
+            width=3,
+            pady=2,
+        )
+        min_btn.pack(side="left", padx=(0, 4))
+        min_btn.bind("<Button-1>", lambda _e: self.minimize_to_taskbar())
+        min_btn.bind("<Enter>", lambda _e: min_btn.configure(bg=BG_HOVER, fg=TEXT_PRIMARY))
+        min_btn.bind("<Leave>", lambda _e: min_btn.configure(bg=BG_APP, fg=TEXT_SECONDARY))
+
+        close_btn = tk.Label(
+            win_btns,
+            text="✕",
+            bg=BG_APP,
+            fg=TEXT_SECONDARY,
+            font=(FONT_FAMILY, 10),
+            cursor="hand2",
+            width=3,
+            pady=2,
+        )
+        close_btn.pack(side="left")
+        close_btn.bind("<Button-1>", lambda _e: self.hide_to_tray())
+        close_btn.bind("<Enter>", lambda _e: close_btn.configure(bg="#B91C1C", fg="#FFFFFF"))
+        close_btn.bind("<Leave>", lambda _e: close_btn.configure(bg=BG_APP, fg=TEXT_SECONDARY))
+
+        # --- Content wrapper ---
+        content = tk.Frame(outer, bg=BG_APP, padx=22)
+        content.pack(fill="both", expand=True)
+
+        # --- Card 1: Host | Cliente split card ---
+        mode_card = tk.Frame(
+            content,
+            bg=BG_CARD,
+            highlightbackground=BORDER,
+            highlightthickness=1,
+            bd=0,
+        )
+        mode_card.pack(fill="x", pady=(4, 16))
+        mode_card.columnconfigure(0, weight=1, uniform="half")
+        mode_card.columnconfigure(1, weight=0)
+        mode_card.columnconfigure(2, weight=1, uniform="half")
+
+        # Left column wrapper with top accent bar
+        self._host_wrapper = tk.Frame(mode_card, bg=BG_CARD_ACTIVE)
+        self._host_wrapper.grid(row=0, column=0, sticky="nsew")
+        self._host_accent = tk.Frame(self._host_wrapper, bg=BORDER_ACTIVE, height=2)
+        self._host_accent.pack(fill="x")
+
+        self._host_col = tk.Frame(self._host_wrapper, bg=BG_CARD_ACTIVE, padx=22, pady=18)
+        self._host_col.pack(fill="both", expand=True)
+        self._host_col.columnconfigure(0, weight=1)
+
+        host_rb = ModernRadio(
+            self._host_col,
             text="Host",
             variable=self.role_var,
             value="host",
             command=self._on_role_changed,
+            bg=BG_CARD_ACTIVE,
         )
-        host_rb.grid(row=0, column=0, sticky="w")
+        host_rb.grid(row=0, column=0, sticky="w", pady=(0, 12))
 
         local_ips = get_local_ipv4s()
         default_ip = get_default_ipv4()
         if default_ip and default_ip not in local_ips:
             local_ips.insert(0, default_ip)
 
-        self.host_ip_frame = ttk.Frame(mode_frame)
-        self.host_ip_frame.grid(row=1, column=0, columnspan=2, sticky="w", padx=(22, 0), pady=(2, 4))
-        self.host_ip_labels: list[ttk.Label] = []
+        ip_row = tk.Frame(self._host_col, bg=BG_CARD_ACTIVE)
+        ip_row.grid(row=1, column=0, sticky="w", pady=(0, 14))
+        self._host_ip_labels: list[tuple[tk.Label, bool]] = []
+        self._host_ip_pill = tk.Frame(
+            ip_row,
+            bg=BG_IP_PILL,
+            highlightbackground=BORDER_IP_PILL,
+            highlightthickness=1,
+            padx=9,
+            pady=3,
+        )
+        self._default_ip_lbl = tk.Label(
+            self._host_ip_pill,
+            text="",
+            bg=BG_IP_PILL,
+            fg=ACCENT_TEXT,
+            font=(FONT_MONO, 9, "bold"),
+        )
 
-        prefix_lbl = ttk.Label(self.host_ip_frame, text="IP deste PC: ")
-        prefix_lbl.pack(side="left")
-        self.host_ip_labels.append(prefix_lbl)
+        prefix = tk.Label(
+            ip_row, text="IP deste PC: ", bg=BG_CARD_ACTIVE, fg=TEXT_SECONDARY, font=(FONT_FAMILY, 9)
+        )
+        prefix.pack(side="left")
+        self._host_ip_labels.append((prefix, False))
 
         if local_ips:
-            # Show default IP first or in place, highlighted in bold
             for i, ip in enumerate(local_ips):
                 if i > 0:
-                    sep = ttk.Label(self.host_ip_frame, text=", ")
+                    sep = tk.Label(
+                        ip_row, text=",  ", bg=BG_CARD_ACTIVE, fg=TEXT_MUTED, font=(FONT_MONO, 9)
+                    )
                     sep.pack(side="left")
-                    self.host_ip_labels.append(sep)
-                font = ("Segoe UI", 9, "bold") if (ip == default_ip or (default_ip is None and i == 0)) else ("Segoe UI", 9)
-                ip_lbl = ttk.Label(self.host_ip_frame, text=ip, font=font)
-                ip_lbl.pack(side="left")
-                self.host_ip_labels.append(ip_lbl)
+                    self._host_ip_labels.append((sep, False))
+                is_default = ip == default_ip or (default_ip is None and i == 0)
+                if is_default:
+                    self._default_ip_lbl.configure(text=ip)
+                    self._host_ip_pill.pack(side="left")
+                    self._default_ip_lbl.pack()
+                else:
+                    ip_lbl = tk.Label(
+                        ip_row, text=ip, bg=BG_CARD_ACTIVE, fg=TEXT_SECONDARY, font=(FONT_MONO, 9)
+                    )
+                    ip_lbl.pack(side="left")
+                    self._host_ip_labels.append((ip_lbl, False))
         else:
-            none_lbl = ttk.Label(self.host_ip_frame, text="não encontrado")
+            none_lbl = tk.Label(
+                ip_row, text="não encontrado", bg=BG_CARD_ACTIVE, fg=TEXT_MUTED, font=(FONT_MONO, 9)
+            )
             none_lbl.pack(side="left")
-            self.host_ip_labels.append(none_lbl)
-
-        self.host_btns_frame = ttk.Frame(mode_frame)
-        self.host_btns_frame.grid(row=2, column=0, columnspan=2, sticky="ew", padx=(22, 0), pady=(0, 8))
-        self.host_btns_frame.columnconfigure(1, weight=1)
+            self._host_ip_labels.append((none_lbl, False))
 
         self.host_config_btn = ttk.Button(
-            self.host_btns_frame,
-            text="Configuração do servidor",
-            command=self.open_host_settings,
+            self._host_col, text="Configuração do servidor", command=self.open_host_settings
         )
-        self.host_config_btn.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 6))
+        self.host_config_btn.grid(row=2, column=0, sticky="w", pady=(0, 14))
 
-        self.host_use_cfg_cb = ttk.Checkbutton(
-            self.host_btns_frame,
+        self.host_use_cfg_cb = ModernCheckbox(
+            self._host_col,
             text="Usar configuração existente:",
             variable=self.use_existing_cfg_var,
             command=self._on_role_changed,
+            bg=BG_CARD_ACTIVE,
         )
-        self.host_use_cfg_cb.grid(row=1, column=0, columnspan=3, sticky="w", pady=(0, 4))
+        self.host_use_cfg_cb.grid(row=3, column=0, sticky="w", pady=(0, 10))
 
-        self.host_cfg_file_lbl = ttk.Label(self.host_btns_frame, text="Arquivo de configuração:")
-        self.host_cfg_file_lbl.grid(row=2, column=0, sticky="w", padx=(0, 6))
-
-        self.host_cfg_file_entry = ttk.Entry(
-            self.host_btns_frame, textvariable=self.cfg_file_path_var
+        self.host_cfg_file_lbl = tk.Label(
+            self._host_col,
+            text="Arquivo de configuração:",
+            bg=BG_CARD_ACTIVE,
+            fg=TEXT_SECONDARY,
+            font=(FONT_FAMILY, 9),
         )
-        self.host_cfg_file_entry.grid(row=2, column=1, sticky="ew", padx=(0, 6))
+        self.host_cfg_file_lbl.grid(row=4, column=0, sticky="w", pady=(0, 5))
+
+        file_row = tk.Frame(self._host_col, bg=BG_CARD_ACTIVE)
+        file_row.grid(row=5, column=0, sticky="ew")
+        file_row.columnconfigure(0, weight=1)
+
+        self.host_cfg_file_entry = _StyledEntry(
+            file_row, self.cfg_file_path_var, placeholder=CFG_PLACEHOLDER
+        )
+        self.host_cfg_file_entry.grid(row=0, column=0, sticky="ew", padx=(0, 8))
 
         self.host_browse_btn = ttk.Button(
-            self.host_btns_frame, text="Procurar...", command=self.browse_config_file
+            file_row, text="Procurar...", command=self.browse_config_file
         )
-        self.host_browse_btn.grid(row=2, column=2, sticky="e")
+        self.host_browse_btn.grid(row=0, column=1, sticky="e")
 
-        ttk.Separator(mode_frame, orient="horizontal").grid(
-            row=3, column=0, columnspan=2, sticky="ew", pady=6
-        )
+        # Vertical divider
+        tk.Frame(mode_card, bg=BORDER, width=1).grid(row=0, column=1, sticky="ns")
 
-        # Opção Cliente
-        client_rb = ttk.Radiobutton(
-            mode_frame,
+        # Right column wrapper with top accent bar
+        self._client_wrapper = tk.Frame(mode_card, bg=BG_CARD)
+        self._client_wrapper.grid(row=0, column=2, sticky="nsew")
+        self._client_accent = tk.Frame(self._client_wrapper, bg=BG_CARD, height=2)
+        self._client_accent.pack(fill="x")
+
+        self._client_col = tk.Frame(self._client_wrapper, bg=BG_CARD, padx=22, pady=18)
+        self._client_col.pack(fill="both", expand=True)
+        self._client_col.columnconfigure(0, weight=1)
+
+        client_rb = ModernRadio(
+            self._client_col,
             text="Cliente",
             variable=self.role_var,
             value="client",
             command=self._on_role_changed,
+            bg=BG_CARD,
         )
-        client_rb.grid(row=4, column=0, sticky="w")
+        client_rb.grid(row=0, column=0, sticky="w", pady=(0, 12))
 
-        self.client_name_lbl = ttk.Label(mode_frame, text=f"Nome deste PC: {self.cfg.pc_name}")
-        self.client_name_lbl.grid(row=5, column=0, columnspan=2, sticky="w", padx=(22, 0), pady=(2, 2))
+        name_row = tk.Frame(self._client_col, bg=BG_CARD)
+        name_row.grid(row=1, column=0, sticky="w", pady=(0, 16))
 
-        self.client_ip_lbl = ttk.Label(mode_frame, text="IP do Host:")
-        self.client_ip_lbl.grid(row=6, column=0, sticky="w", padx=(22, 6), pady=(4, 0))
-
-        self.client_ip_entry = ttk.Entry(mode_frame, textvariable=self.host_ip_var, width=26)
-        self.client_ip_entry.grid(row=6, column=1, sticky="ew", pady=(4, 0))
-
-        # --- Segundo campo: 3 checkboxes ---
-        features_frame = ttk.LabelFrame(container, text="Funções", padding=10)
-        features_frame.grid(row=3, column=0, sticky="ew", pady=(0, 12))
-
-        ttk.Checkbutton(features_frame, text="Inputs (Mouse e Teclado)", variable=self.inputs_var).grid(
-            row=0, column=0, sticky="w", pady=2
+        self.client_name_prefix = tk.Label(
+            name_row, text="Nome deste PC:  ", bg=BG_CARD, fg=TEXT_MUTED, font=(FONT_FAMILY, 9)
         )
-        ttk.Checkbutton(features_frame, text="Áudio", variable=self.audio_var).grid(
-            row=1, column=0, sticky="w", pady=2
-        )
-        ttk.Checkbutton(features_frame, text="Clipboard", variable=self.clipboard_var).grid(
-            row=2, column=0, sticky="w", pady=2
-        )
+        self.client_name_prefix.pack(side="left")
 
-        # --- Abaixo, fora dos campos: botões Iniciar/Parar e Reiniciar ---
-        actions_frame = ttk.Frame(container)
-        actions_frame.grid(row=4, column=0, sticky="ew")
+        self._client_name_pill = tk.Frame(
+            name_row,
+            bg="#172331",
+            highlightbackground="#26374A",
+            highlightthickness=1,
+            padx=8,
+            pady=3,
+        )
+        self._client_name_pill.pack(side="left")
+        self._client_name_lbl = tk.Label(
+            self._client_name_pill,
+            text=self.cfg.pc_name,
+            bg="#172331",
+            fg=TEXT_SECONDARY,
+            font=(FONT_MONO, 9, "bold"),
+        )
+        self._client_name_lbl.pack()
+
+        self.client_ip_lbl = tk.Label(
+            self._client_col,
+            text="IP do Host:",
+            bg=BG_CARD,
+            fg=TEXT_MUTED,
+            font=(FONT_FAMILY, 9),
+        )
+        self.client_ip_lbl.grid(row=2, column=0, sticky="w", pady=(0, 6))
+
+        self.client_ip_entry = _StyledEntry(
+            self._client_col, self.host_ip_var, placeholder=IP_PLACEHOLDER
+        )
+        self.client_ip_entry.grid(row=3, column=0, sticky="ew")
+
+        # --- Card 2: FUNÇÕES (toggle pills) ---
+        func_card = tk.Frame(
+            content,
+            bg=BG_CARD,
+            highlightbackground=BORDER,
+            highlightthickness=1,
+            bd=0,
+        )
+        func_card.pack(fill="x", pady=(0, 18))
+
+        func_inner = tk.Frame(func_card, bg=BG_CARD, padx=22, pady=14)
+        func_inner.pack(fill="both", expand=True)
+
+        tk.Label(
+            func_inner,
+            text="FUNÇÕES",
+            bg=BG_CARD,
+            fg=TEXT_SECONDARY,
+            font=(FONT_FAMILY, 8, "bold"),
+            anchor="w",
+        ).pack(anchor="w", pady=(0, 10))
+
+        pills_row = tk.Frame(func_inner, bg=BG_CARD)
+        pills_row.pack(anchor="w")
+
+        ModernTogglePill(pills_row, "Inputs (Mouse e Teclado)", self.inputs_var).pack(
+            side="left", padx=(0, 12)
+        )
+        ModernTogglePill(pills_row, "Áudio", self.audio_var).pack(side="left", padx=(0, 12))
+        ModernTogglePill(pills_row, "Clipboard", self.clipboard_var).pack(side="left")
+
+        # --- Bottom footer: INICIAR | Reiniciar ---
+        actions = tk.Frame(content, bg=BG_APP)
+        actions.pack(fill="x", pady=(2, 16))
 
         self.start_stop_btn = ttk.Button(
-            actions_frame, text="Iniciar", width=14, command=self.toggle_start_stop
+            actions,
+            text="INICIAR",
+            style="Start.TButton",
+            command=self.toggle_start_stop,
         )
-        self.start_stop_btn.pack(side="left", padx=(0, 8))
+        self.start_stop_btn.pack(side="left")
 
-        self.restart_btn = ttk.Button(
-            actions_frame, text="Reiniciar", width=14, command=self.restart_service
+        # Subtle vertical separator between INICIAR and Reiniciar
+        tk.Frame(actions, bg=BORDER, width=1, height=26).pack(side="left", padx=18)
+
+        self.restart_lbl = tk.Label(
+            actions,
+            text="Reiniciar",
+            bg=BG_APP,
+            fg=TEXT_SECONDARY,
+            font=(FONT_FAMILY, 9, "bold"),
+            cursor="hand2",
+            padx=8,
+            pady=6,
         )
-        self.restart_btn.pack(side="left")
-
-        status_lbl = ttk.Label(actions_frame, textvariable=self.status_var)
-        status_lbl.pack(side="right", padx=(12, 0))
+        self.restart_lbl.pack(side="left")
+        self.restart_lbl.bind("<Button-1>", lambda _e: self.restart_service())
+        self.restart_lbl.bind("<Enter>", lambda _e: self.restart_lbl.configure(fg=TEXT_PRIMARY))
+        self.restart_lbl.bind("<Leave>", lambda _e: self.restart_lbl.configure(fg=TEXT_SECONDARY))
 
     def _on_role_changed(self) -> None:
         is_host = self.role_var.get() == "host"
@@ -239,23 +604,52 @@ class FlowApp:
             "normal" if (is_host and self.use_existing_cfg_var.get()) else "disabled"
         )
 
-        for lbl in self.host_ip_labels:
-            lbl.configure(state=host_state)
+        host_bg = BG_CARD_ACTIVE if is_host else BG_CARD
+        client_bg = BG_CARD_ACTIVE if not is_host else BG_CARD
+
+        self._host_wrapper.configure(bg=host_bg)
+        self._host_col.configure(bg=host_bg)
+        self._host_accent.configure(bg=BORDER_ACTIVE if is_host else host_bg)
+        self._paint_bg_recursive(self._host_col, host_bg)
+
+        self._client_wrapper.configure(bg=client_bg)
+        self._client_col.configure(bg=client_bg)
+        self._client_accent.configure(bg=BORDER_ACTIVE if not is_host else client_bg)
+        self._paint_bg_recursive(self._client_col, client_bg)
+
+        # Update Host foregrounds & states
+        for lbl, _ in self._host_ip_labels:
+            lbl.configure(fg=TEXT_SECONDARY if is_host else TEXT_MUTED)
+        if is_host:
+            self._host_ip_pill.configure(bg=BG_IP_PILL, highlightbackground=BORDER_IP_PILL)
+            self._default_ip_lbl.configure(bg=BG_IP_PILL, fg=ACCENT_TEXT)
+        else:
+            self._host_ip_pill.configure(bg="#15212E", highlightbackground="#223244")
+            self._default_ip_lbl.configure(bg="#15212E", fg=TEXT_MUTED)
+
         self.host_config_btn.configure(state=host_state)
         self.host_use_cfg_cb.configure(state=host_state)
-        self.host_cfg_file_lbl.configure(state=use_file_state)
+        self.host_cfg_file_lbl.configure(fg=TEXT_SECONDARY if use_file_state == "normal" else TEXT_MUTED)
         self.host_cfg_file_entry.configure(state=use_file_state)
         self.host_browse_btn.configure(state=use_file_state)
 
-        self.client_name_lbl.configure(state=client_state)
-        self.client_ip_lbl.configure(state=client_state)
+        # Update Client foregrounds & states
+        self.client_name_prefix.configure(fg=TEXT_SECONDARY if not is_host else TEXT_MUTED)
+        if not is_host:
+            self._client_name_pill.configure(bg=BG_IP_PILL, highlightbackground=BORDER_IP_PILL)
+            self._client_name_lbl.configure(bg=BG_IP_PILL, fg=ACCENT_TEXT)
+        else:
+            self._client_name_pill.configure(bg="#172331", highlightbackground="#26374A")
+            self._client_name_lbl.configure(bg="#172331", fg=TEXT_SECONDARY)
+
+        self.client_ip_lbl.configure(fg=TEXT_SECONDARY if not is_host else TEXT_MUTED)
         self.client_ip_entry.configure(state=client_state)
 
     def _sync_cfg_from_ui(self) -> None:
         self.cfg.role = self.role_var.get()
-        self.cfg.host_ip = self.host_ip_var.get().strip()
+        self.cfg.host_ip = self.client_ip_entry.get_real_value()
         self.cfg.use_existing_config = bool(self.use_existing_cfg_var.get())
-        self.cfg.config_file_path = self.cfg_file_path_var.get().strip()
+        self.cfg.config_file_path = self.host_cfg_file_entry.get_real_value()
         self.cfg.enable_inputs = bool(self.inputs_var.get())
         self.cfg.enable_audio = bool(self.audio_var.get())
         self.cfg.enable_clipboard = bool(self.clipboard_var.get())
@@ -269,14 +663,14 @@ class FlowApp:
             filetypes=[("Arquivos JSON", "*.json"), ("Todos os arquivos", "*.*")],
         )
         if chosen:
-            self.cfg_file_path_var.set(chosen)
+            self.host_cfg_file_entry.set_real_value(chosen)
             self._sync_cfg_from_ui()
 
     def toggle_start_stop(self) -> None:
         if self.service.is_running:
             self.service.stop()
-            self.start_stop_btn.configure(text="Iniciar")
-            self.status_var.set("Parado")
+            self.start_stop_btn.configure(text="INICIAR", style="Start.TButton")
+            self._set_status("Parado", running=False)
             return
 
         self._sync_cfg_from_ui()
@@ -286,23 +680,44 @@ class FlowApp:
             messagebox.showerror("Flow", str(exc))
             return
 
-        self.start_stop_btn.configure(text="Parar")
+        self.start_stop_btn.configure(text="PARAR", style="Danger.TButton")
         role_label = "Host" if self.cfg.role == "host" else "Cliente"
-        self.status_var.set(f"Rodando ({role_label})")
+        self._set_status(f"Rodando • {role_label}", running=True)
 
     def restart_service(self) -> None:
-        self._sync_cfg_from_ui()
-        try:
-            self.service.restart(self.cfg)
-        except Exception as exc:
-            self.start_stop_btn.configure(text="Iniciar")
-            self.status_var.set("Parado")
-            messagebox.showerror("Flow", str(exc))
+        if getattr(self, "_restarting", False):
             return
+        self._restarting = True
+        self._sync_cfg_from_ui()
+        self.start_stop_btn.configure(text="PARAR", style="Danger.TButton")
+        self._set_status("Reiniciando...", running=True)
 
-        self.start_stop_btn.configure(text="Parar")
-        role_label = "Host" if self.cfg.role == "host" else "Cliente"
-        self.status_var.set(f"Rodando ({role_label})")
+        def _worker() -> None:
+            err: Optional[Exception] = None
+            try:
+                self.service.restart(self.cfg)
+            except Exception as exc:
+                err = exc
+
+            def _done() -> None:
+                self._restarting = False
+                if err is not None:
+                    self.start_stop_btn.configure(text="INICIAR", style="Start.TButton")
+                    self._set_status("Parado", running=False)
+                    messagebox.showerror("Flow", f"Erro ao reiniciar:\n{err}")
+                else:
+                    self.start_stop_btn.configure(text="PARAR", style="Danger.TButton")
+                    role_label = "Host" if self.cfg.role == "host" else "Cliente"
+                    self._set_status(f"Rodando • {role_label}", running=True)
+
+            try:
+                self.root.after(0, _done)
+            except Exception:
+                self._restarting = False
+
+        import threading
+
+        threading.Thread(target=_worker, name="FlowRestartWorker", daemon=True).start()
 
     # ---------------- Janelas secundárias ---------------- #
     def _center_on_parent(self, win: tk.Toplevel) -> None:
@@ -335,44 +750,45 @@ class FlowApp:
             return
 
         win = tk.Toplevel(self.root)
-        win.title("Flow - Configurações do servidor")
+        win.title("Flow — Configurações do servidor")
+        win.configure(bg=BG_APP)
         win.resizable(False, False)
         win.transient(self.root)
         self._host_cfg_window = win
 
         notebook = ttk.Notebook(win)
-        notebook.pack(fill="both", expand=True, padx=10, pady=10)
+        notebook.pack(fill="both", expand=True, padx=16, pady=16)
 
-        # --- Aba 1: Input (Mouse e Teclado) ---
-        input_tab = ttk.Frame(notebook, padding=10)
+        input_tab = tk.Frame(notebook, bg=BG_APP, padx=12, pady=12)
         notebook.add(input_tab, text="Input (Mouse e Teclado)")
 
         monitors = list_monitors()
         mon_summary = ", ".join(
-            f"#{m.index} {m.width}x{m.height}{' (Principal)' if m.is_primary else ''}"
+            f"#{m.index} {m.width}×{m.height}{' (Principal)' if m.is_primary else ''}"
             for m in monitors
         )
-        ttk.Label(
-            input_tab,
-            text=f"Monitores deste Host ({len(monitors)}): {mon_summary}",
-        ).pack(anchor="w", pady=(0, 8))
 
-        # Estado local editável antes de clicar em Salvar
+        info_card = make_card(input_tab, title="Monitores deste Host", padding=12)
+        info_card.pack(fill="x", pady=(0, 10))
+        ttk.Label(
+            info_card.body,  # type: ignore[attr-defined]
+            text=f"{len(monitors)} monitor(es) detectado(s): {mon_summary}",
+        ).pack(anchor="w")
+
         working_grid: dict[str, str] = dict(self.cfg.input_grid)
         working_clients: list[str] = list(self.cfg.known_clients)
-        # Garante que qualquer PC já presente na grade esteja na lista
         for name in working_grid.values():
             if name != self.cfg.pc_name and name not in working_clients:
                 working_clients.append(name)
 
-        # Barra de seleção/gerenciamento de telas (Host + Clientes)
-        ctrl_frame = ttk.Frame(input_tab)
-        ctrl_frame.pack(fill="x", pady=(0, 8))
+        ctrl_card = make_card(input_tab, title="Telas", padding=12)
+        ctrl_card.pack(fill="x", pady=(0, 10))
+        ctrl_frame = ctrl_card.body  # type: ignore[attr-defined]
 
-        ttk.Label(ctrl_frame, text="Tela para posicionar:").pack(side="left", padx=(0, 6))
+        ttk.Label(ctrl_frame, text="Tela para posicionar:").pack(side="left", padx=(0, 8))
         selected_pc_var = tk.StringVar(value=self.cfg.pc_name)
         pc_combo = ttk.Combobox(ctrl_frame, textvariable=selected_pc_var, state="readonly", width=22)
-        pc_combo.pack(side="left", padx=(0, 8))
+        pc_combo.pack(side="left", padx=(0, 10))
 
         def refresh_pc_list() -> None:
             values = [self.cfg.pc_name] + working_clients
@@ -382,9 +798,7 @@ class FlowApp:
 
         def add_client() -> None:
             name = simpledialog.askstring(
-                "Adicionar Cliente",
-                "Nome do computador Cliente:",
-                parent=win,
+                "Adicionar Cliente", "Nome do computador Cliente:", parent=win
             )
             if not name:
                 return
@@ -408,13 +822,16 @@ class FlowApp:
             refresh_pc_list()
             render_grid()
 
-        ttk.Button(ctrl_frame, text="+ Adicionar Cliente", command=add_client).pack(side="left", padx=(0, 4))
+        ttk.Button(ctrl_frame, text="+ Adicionar Cliente", command=add_client).pack(
+            side="left", padx=(0, 6)
+        )
         ttk.Button(ctrl_frame, text="Remover", command=remove_client).pack(side="left")
         refresh_pc_list()
 
-        # Grade 3 (altura) x 6 (largura)
-        grid_frame = ttk.Frame(input_tab)
-        grid_frame.pack(pady=(2, 6))
+        grid_card = make_card(input_tab, title="Posição das telas (3×6)", padding=12)
+        grid_card.pack(fill="x", pady=(0, 12))
+        grid_frame = tk.Frame(grid_card.body, bg=BG_CARD)  # type: ignore[attr-defined]
+        grid_frame.pack()
 
         rows, cols = 3, 6
         cells: dict[tuple[int, int], tk.Label] = {}
@@ -425,34 +842,38 @@ class FlowApp:
                 key = f"{r},{c}"
                 name = working_grid.get(key)
                 if not name:
-                    lbl.configure(text="", bg="#f0f0f0", fg="#444444", relief="groove")
+                    lbl.configure(
+                        text="",
+                        bg=GRID_EMPTY_BG,
+                        fg=TEXT_MUTED,
+                        highlightbackground=GRID_EMPTY_BORDER,
+                        highlightcolor=GRID_EMPTY_BORDER,
+                    )
                 elif name == self.cfg.pc_name:
                     lbl.configure(
-                        text=f"{name}\n[HOST • {len(monitors)} mon.]",
-                        bg="#d6e8ff",
-                        fg="#111111",
-                        relief="raised",
+                        text=f"{name}\nHOST • {len(monitors)} mon.",
+                        bg=GRID_HOST_BG,
+                        fg=GRID_HOST_FG,
+                        highlightbackground=ACCENT_TEXT,
+                        highlightcolor=ACCENT_TEXT,
                     )
                 else:
                     lbl.configure(
-                        text=f"{name}\n[CLIENTE]",
-                        bg="#e4f5e4",
-                        fg="#111111",
-                        relief="raised",
+                        text=f"{name}\nCLIENTE",
+                        bg=GRID_CLIENT_BG,
+                        fg=GRID_CLIENT_FG,
+                        highlightbackground="#4ADE80",
+                        highlightcolor="#4ADE80",
                     )
 
         def place_pc(target_r: int, target_c: int, name: str) -> None:
-            # Remove ocorrência anterior desse mesmo PC para não duplicar
             for k in [k for k, v in working_grid.items() if v == name]:
                 del working_grid[k]
             working_grid[f"{target_r},{target_c}"] = name
             render_grid()
 
         def on_cell_press(r: int, c: int) -> None:
-            if f"{r},{c}" in working_grid:
-                drag_state["source"] = (r, c)
-            else:
-                drag_state["source"] = None
+            drag_state["source"] = (r, c) if f"{r},{c}" in working_grid else None
 
         def on_cell_release(event: tk.Event, r: int, c: int) -> None:
             src = drag_state["source"]
@@ -475,7 +896,6 @@ class FlowApp:
                     render_grid()
                 return
 
-            # Clique simples em célula vazia (ou sem arrasto): posiciona o PC selecionado
             if f"{tr},{tc}" not in working_grid:
                 chosen = selected_pc_var.get()
                 if chosen:
@@ -494,13 +914,16 @@ class FlowApp:
                     text="",
                     width=14,
                     height=4,
-                    borderwidth=1,
-                    relief="groove",
-                    font=("Segoe UI", 8),
+                    borderwidth=0,
+                    highlightthickness=1,
+                    highlightbackground=GRID_EMPTY_BORDER,
+                    font=(FONT_FAMILY, 8, "bold"),
                     justify="center",
-                    bg="#f0f0f0",
+                    bg=GRID_EMPTY_BG,
+                    fg=TEXT_MUTED,
+                    cursor="hand2",
                 )
-                lbl.grid(row=r, column=c, padx=3, pady=3)
+                lbl.grid(row=r, column=c, padx=4, pady=4)
                 lbl.bind("<ButtonPress-1>", lambda _e, rr=r, cc=c: on_cell_press(rr, cc))
                 lbl.bind("<ButtonRelease-1>", lambda e, rr=r, cc=c: on_cell_release(e, rr, cc))
                 lbl.bind("<Button-3>", lambda _e, rr=r, cc=c: on_cell_right_click(rr, cc))
@@ -508,13 +931,15 @@ class FlowApp:
 
         render_grid()
 
-        ttk.Label(
-            input_tab,
-            text="Clique em uma célula vazia para posicionar • Arraste para mover/trocar • Botão direito limpa",
-            foreground="#555555",
-        ).pack(anchor="w", pady=(2, 8))
+        tk.Label(
+            grid_card.body,  # type: ignore[attr-defined]
+            text="Clique em uma célula vazia para posicionar  •  Arraste para mover/trocar  •  Botão direito limpa",
+            bg=BG_CARD,
+            fg=TEXT_MUTED,
+            font=(FONT_FAMILY, 8),
+        ).pack(anchor="w", pady=(8, 0))
 
-        btns = ttk.Frame(input_tab)
+        btns = tk.Frame(input_tab, bg=BG_APP)
         btns.pack(fill="x")
 
         def save_layout() -> None:
@@ -528,10 +953,15 @@ class FlowApp:
                 parent=win,
             )
 
-        ttk.Button(btns, text="Salvar", command=save_layout).pack(side="right", padx=(6, 0))
-        ttk.Button(btns, text="Fechar", command=win.destroy).pack(side="right")
+        ttk.Button(btns, text="Salvar", style="Primary.TButton", width=12, command=save_layout).pack(
+            side="right", padx=(8, 0)
+        )
+        ttk.Button(btns, text="Fechar", style="Outline.TButton", width=12, command=win.destroy).pack(
+            side="right"
+        )
 
         self._center_on_parent(win)
+        apply_dark_titlebar(win)
 
     def open_pc_settings(self) -> None:
         if self._pc_cfg_window is not None and self._pc_cfg_window.winfo_exists():
@@ -540,14 +970,16 @@ class FlowApp:
             return
 
         win = tk.Toplevel(self.root)
-        win.title("Flow - Configurações do PC")
+        win.title("Flow — Configurações do PC")
+        win.configure(bg=BG_APP)
         win.resizable(False, False)
         win.transient(self.root)
         win.grab_set()
         self._pc_cfg_window = win
 
-        frame = ttk.Frame(win, padding=14)
+        frame = tk.Frame(win, bg=BG_APP, padx=18, pady=16)
         frame.grid(row=0, column=0, sticky="nsew")
+        frame.columnconfigure(0, weight=1)
 
         name_var = tk.StringVar(value=self.cfg.pc_name)
         lang_var = tk.StringVar(value=self.cfg.language)
@@ -556,32 +988,46 @@ class FlowApp:
         minimized_var = tk.BooleanVar(value=self.cfg.start_minimized)
         log_var = tk.StringVar(value=self.cfg.log_level)
 
-        ttk.Label(frame, text="Nome do PC:").grid(row=0, column=0, sticky="w", pady=4)
-        ttk.Entry(frame, textvariable=name_var, width=28).grid(row=0, column=1, sticky="ew", pady=4, padx=(8, 0))
+        general_card = make_card(frame, title="Geral", padding=14)
+        general_card.grid(row=0, column=0, sticky="ew", pady=(0, 12))
+        gen = general_card.body  # type: ignore[attr-defined]
+        gen.columnconfigure(1, weight=1)
 
-        ttk.Label(frame, text="Idioma:").grid(row=1, column=0, sticky="w", pady=4)
-        ttk.Combobox(frame, textvariable=lang_var, values=LANGUAGES, state="readonly", width=25).grid(
-            row=1, column=1, sticky="ew", pady=4, padx=(8, 0)
+        ttk.Label(gen, text="Nome do PC:").grid(row=0, column=0, sticky="w", pady=4)
+        ttk.Entry(gen, textvariable=name_var, width=28).grid(
+            row=0, column=1, sticky="ew", pady=4, padx=(10, 0)
         )
 
-        ttk.Label(frame, text="Porta:").grid(row=2, column=0, sticky="w", pady=4)
-        ttk.Entry(frame, textvariable=port_var, width=12).grid(row=2, column=1, sticky="w", pady=4, padx=(8, 0))
-
-        ttk.Checkbutton(
-            frame, text="Iniciar sozinho com o sistema", variable=autostart_var
-        ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(8, 2))
-
-        ttk.Checkbutton(
-            frame, text="Iniciar minimizado", variable=minimized_var
-        ).grid(row=4, column=0, columnspan=2, sticky="w", pady=2)
-
-        ttk.Label(frame, text="Tipo de log salvo:").grid(row=5, column=0, sticky="w", pady=(8, 4))
-        ttk.Combobox(frame, textvariable=log_var, values=LOG_LEVELS, state="readonly", width=25).grid(
-            row=5, column=1, sticky="ew", pady=(8, 4), padx=(8, 0)
+        ttk.Label(gen, text="Idioma:").grid(row=1, column=0, sticky="w", pady=4)
+        ttk.Combobox(gen, textvariable=lang_var, values=LANGUAGES, state="readonly", width=25).grid(
+            row=1, column=1, sticky="ew", pady=4, padx=(10, 0)
         )
 
-        btns = ttk.Frame(frame)
-        btns.grid(row=6, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        ttk.Label(gen, text="Porta:").grid(row=2, column=0, sticky="w", pady=4)
+        ttk.Entry(gen, textvariable=port_var, width=12).grid(
+            row=2, column=1, sticky="w", pady=4, padx=(10, 0)
+        )
+
+        sys_card = make_card(frame, title="Sistema e Logs", padding=14)
+        sys_card.grid(row=1, column=0, sticky="ew", pady=(0, 16))
+        sys_body = sys_card.body  # type: ignore[attr-defined]
+        sys_body.columnconfigure(1, weight=1)
+
+        ModernCheckbox(
+            sys_body, text="Iniciar sozinho com o sistema", variable=autostart_var
+        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=4)
+
+        ModernCheckbox(
+            sys_body, text="Iniciar minimizado", variable=minimized_var
+        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=4)
+
+        ttk.Label(sys_body, text="Tipo de log salvo:").grid(row=2, column=0, sticky="w", pady=(8, 2))
+        ttk.Combobox(sys_body, textvariable=log_var, values=LOG_LEVELS, state="readonly", width=25).grid(
+            row=2, column=1, sticky="ew", pady=(8, 2), padx=(10, 0)
+        )
+
+        btns = tk.Frame(frame, bg=BG_APP)
+        btns.grid(row=2, column=0, sticky="e")
 
         def on_save() -> None:
             try:
@@ -593,7 +1039,7 @@ class FlowApp:
                 return
 
             self.cfg.pc_name = name_var.get().strip() or self.cfg.pc_name
-            self.client_name_lbl.configure(text=f"Nome deste PC: {self.cfg.pc_name}")
+            self._client_name_lbl.configure(text=self.cfg.pc_name)
             self.cfg.language = lang_var.get()
             self.cfg.port = port_val
             self.cfg.auto_start = bool(autostart_var.get())
@@ -606,9 +1052,14 @@ class FlowApp:
             self.logger.log("Configurações do PC salvas.", level="INFO")
             win.destroy()
 
-        ttk.Button(btns, text="Salvar", command=on_save).pack(side="left", padx=(0, 6))
-        ttk.Button(btns, text="Cancelar", command=win.destroy).pack(side="left")
+        ttk.Button(btns, text="Salvar", style="Primary.TButton", width=12, command=on_save).pack(
+            side="left", padx=(0, 8)
+        )
+        ttk.Button(btns, text="Cancelar", style="Outline.TButton", width=12, command=win.destroy).pack(
+            side="left"
+        )
         self._center_on_parent(win)
+        apply_dark_titlebar(win)
 
     def open_log_window(self) -> None:
         if self._log_window is not None and self._log_window.winfo_exists():
@@ -617,26 +1068,45 @@ class FlowApp:
             return
 
         win = tk.Toplevel(self.root)
-        win.title("Flow - Log")
-        win.geometry("680x400")
+        win.title("Flow — Log")
+        win.configure(bg=BG_APP)
+        win.geometry("720x420")
         self._log_window = win
 
-        frame = ttk.Frame(win, padding=8)
+        frame = tk.Frame(win, bg=BG_APP, padx=16, pady=16)
         frame.pack(fill="both", expand=True)
 
-        text_widget = scrolledtext.ScrolledText(frame, state="disabled", wrap="word", font=("Consolas", 9))
+        text_widget = scrolledtext.ScrolledText(
+            frame,
+            state="disabled",
+            wrap="word",
+            font=(FONT_MONO, 9),
+            bg=BG_INPUT,
+            fg="#E2E8F0",
+            insertbackground=TEXT_PRIMARY,
+            borderwidth=0,
+            highlightthickness=1,
+            highlightbackground=BORDER_SUBTLE,
+            padx=8,
+            pady=8,
+        )
+        text_widget.tag_configure("ERROR", foreground="#FCA5A5")
+        text_widget.tag_configure("WARNING", foreground="#FCD34D")
+        text_widget.tag_configure("INFO", foreground="#93C5FD")
         text_widget.pack(fill="both", expand=True)
         self._log_text = text_widget
 
         existing = self.logger.get_lines()
         if existing:
             text_widget.configure(state="normal")
-            text_widget.insert("end", "\n".join(existing) + "\n")
+            for line in existing:
+                tag = "ERROR" if "[ERROR]" in line else ("WARNING" if "[WARNING]" in line else "INFO")
+                text_widget.insert("end", line + "\n", tag)
             text_widget.see("end")
             text_widget.configure(state="disabled")
 
-        btns = ttk.Frame(frame)
-        btns.pack(fill="x", pady=(6, 0))
+        btns = tk.Frame(frame, bg=BG_APP)
+        btns.pack(fill="x", pady=(12, 0))
 
         def clear_logs() -> None:
             self.logger.clear()
@@ -645,18 +1115,22 @@ class FlowApp:
             text_widget.configure(state="disabled")
 
         ttk.Button(btns, text="Limpar", command=clear_logs).pack(side="left")
-        ttk.Button(btns, text="Abrir pasta de logs", command=lambda: _open_folder(get_config_dir())).pack(
-            side="left", padx=(6, 0)
+        ttk.Button(
+            btns, text="Abrir pasta de logs", command=lambda: _open_folder(get_config_dir())
+        ).pack(side="left", padx=(8, 0))
+        ttk.Button(btns, text="Fechar", style="Outline.TButton", width=12, command=win.destroy).pack(
+            side="right"
         )
-        ttk.Button(btns, text="Fechar", command=win.destroy).pack(side="right")
         self._center_on_parent(win)
+        apply_dark_titlebar(win)
 
     def _on_log_line(self, line: str) -> None:
         def append() -> None:
             if self._log_text is None or not self._log_text.winfo_exists():
                 return
+            tag = "ERROR" if "[ERROR]" in line else ("WARNING" if "[WARNING]" in line else "INFO")
             self._log_text.configure(state="normal")
-            self._log_text.insert("end", line + "\n")
+            self._log_text.insert("end", line + "\n", tag)
             self._log_text.see("end")
             self._log_text.configure(state="disabled")
 
@@ -666,11 +1140,16 @@ class FlowApp:
             pass
 
     # ---------------- Bandeja do sistema ---------------- #
+    def minimize_to_taskbar(self) -> None:
+        ensure_taskbar_icon(self.root)
+        minimize_window(self.root)
+
     def hide_to_tray(self) -> None:
         self.root.withdraw()
 
     def show_window(self) -> None:
         self.root.deiconify()
+        ensure_taskbar_icon(self.root)
         self.root.lift()
         self.root.focus_force()
 

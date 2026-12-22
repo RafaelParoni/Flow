@@ -222,8 +222,13 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    # Sem flags de CLI, abre a interface gráfica (GUI)
+    # Sem flags de CLI, abre a interface gráfica:
+    # usa o visual HTML/CSS exato via pywebview (se instalado), senão Tkinter.
     if not args.cli and not args.role and not args.host:
+        from flow.webview_gui import is_webview_available, run_webview_gui
+
+        if is_webview_available():
+            return run_webview_gui()
         from flow.gui import run_gui
 
         return run_gui()

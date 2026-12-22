@@ -1,0 +1,226 @@
+"""
+Native HTML/CSS GUI launcher for Flow using pywebview (Edge WebView2 on Windows).
+
+Renders flow/ui/index.html pixel-for-pixel with all real Flow Host/Client services,
+system tray icon, taskbar support, and secondary dialogs wired via FlowWebAPI.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+import threading
+import tkinter as tk
+from typing import Optional
+
+from flow.config import (
+    FlowConfig,
+    get_config_dir,
+    load_config,
+    save_config,
+)
+from flow.discovery import get_default_ipv4, get_local_ipv4s
+from flow.logger import FlowLogger, StdoutLogStream
+from flow.service import FlowServiceManager
+from flow.tray import SystemTrayIcon
+
+try:
+    import webview  # type: ignore[import-not-found]
+except ImportError:
+    webview = None  # type: ignore[assignment]
+
+UI_HTML_PATH = Path(__file__).resolve().parent / "ui" / "index.html"
+
+
+def is_webview_available() -> bool:
+    return webview is not None
+
+
+class _FlowWebAPI:
+    """JavaScript <-> Python bridge exposed at window.pywebview.api."""
+
+    def __init__(self, window, cfg: FlowConfig, logger: FlowLogger, service: FlowServiceManager, tray: SystemTrayIcon) -> None:
+        self._window = window
+        self.cfg = cfg
+        self.logger = logger
+        self.service = service
+        self.tray = tray
+        self._orig_stdout = sys.stdout
+        self._orig_stderr = sys.stderr
+
+    def set_window(self, window) -> None:
+        self._window = window
+
+    def get_initial_state(self) -> dict:
+        local_ips = get_local_ipv4s()
+        default_ip = get_default_ipv4()
+        if default_ip and default_ip not in local_ips:
+            local_ips.insert(0, default_ip)
+        return {
+            "pc_name": self.cfg.pc_name,
+            "role": self.cfg.role,
+            "host_ip": self.cfg.host_ip,
+            "use_existing_config": self.cfg.use_existing_config,
+            "config_file_path": self.cfg.config_file_path,
+            "enable_inputs": self.cfg.enable_inputs,
+            "enable_audio": self.cfg.enable_audio,
+            "enable_clipboard": self.cfg.enable_clipboard,
+            "local_ips": local_ips,
+            "default_ip": default_ip,
+            "running": self.service.is_running,
+        }
+
+    def save_ui_state(self, state: dict) -> dict:
+        self.cfg.role = str(state.get("role", self.cfg.role))
+        self.cfg.host_ip = str(state.get("host_ip", self.cfg.host_ip)).strip()
+        self.cfg.use_existing_config = bool(state.get("use_existing_config", self.cfg.use_existing_config))
+        self.cfg.config_file_path = str(state.get("config_file_path", self.cfg.config_file_path)).strip()
+        self.cfg.enable_inputs = bool(state.get("enable_inputs", self.cfg.enable_inputs))
+        self.cfg.enable_audio = bool(state.get("enable_audio", self.cfg.enable_audio))
+        self.cfg.enable_clipboard = bool(state.get("enable_clipboard", self.cfg.enable_clipboard))
+        save_config(self.cfg)
+        return {"ok": True}
+
+    def browse_config_file(self) -> str:
+        if self._window is None:
+            return ""
+        result = self._window.create_file_dialog(
+            webview.OPEN_DIALOG,
+            directory=str(get_config_dir()),
+            allow_multiple=False,
+            file_types=("Arquivos JSON (*.json)", "Todos os arquivos (*.*)"),
+        )
+        if result and len(result) > 0:
+            return str(result[0])
+        return ""
+
+    def start_service(self, state: dict) -> dict:
+        self.save_ui_state(state)
+        try:
+            self.service.start(self.cfg)
+            return {"ok": True}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def stop_service(self) -> dict:
+        self.service.stop()
+        return {"ok": True}
+
+    def restart_service(self, state: dict) -> dict:
+        self.save_ui_state(state)
+        try:
+            self.service.restart(self.cfg)
+            return {"ok": True}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def _run_tk_dialog(self, builder_name: str) -> None:
+        def _worker() -> None:
+            from flow.gui import FlowApp
+
+            root = tk.Tk()
+            root.withdraw()
+            app = FlowApp.__new__(FlowApp)
+            app.root = root
+            app.cfg = self.cfg
+            app.logger = self.logger
+            app.service = self.service
+            app._log_window = None
+            app._log_text = None
+            app._host_cfg_window = None
+            app._pc_cfg_window = None
+            # Reuse theme setup
+            from flow.theme import apply_theme
+            apply_theme(root)
+            getattr(app, builder_name)()
+            # Refresh PC name in webview after settings close
+            win = getattr(app, {
+                "open_pc_settings": "_pc_cfg_window",
+                "open_host_settings": "_host_cfg_window",
+                "open_log_window": "_log_window",
+            }[builder_name])
+            if win is not None:
+                win.protocol("WM_DELETE_WINDOW", lambda: (win.destroy(), root.quit()))
+                win.bind("<Destroy>", lambda e: root.quit() if e.widget is win else None)
+            root.mainloop()
+            root.destroy()
+            if self._window is not None:
+                try:
+                    self._window.evaluate_js(
+                        f"document.getElementById('pc-name-badge').textContent = {self.cfg.pc_name!r};"
+                    )
+                except Exception:
+                    pass
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def open_pc_settings(self) -> None:
+        self._run_tk_dialog("open_pc_settings")
+
+    def open_server_settings(self) -> None:
+        self._run_tk_dialog("open_host_settings")
+
+    def open_logs(self) -> None:
+        self._run_tk_dialog("open_log_window")
+
+    def minimize_window(self) -> None:
+        if self._window is not None:
+            self._window.minimize()
+
+    def hide_window(self) -> None:
+        if self._window is not None:
+            self._window.hide()
+
+    def show_window(self) -> None:
+        if self._window is not None:
+            self._window.show()
+
+    def exit_app(self) -> None:
+        save_config(self.cfg)
+        self.service.stop()
+        self.tray.stop()
+        sys.stdout = self._orig_stdout
+        sys.stderr = self._orig_stderr
+        if self._window is not None:
+            self._window.destroy()
+
+
+def run_webview_gui() -> int:
+    if webview is None:
+        raise RuntimeError("pywebview não instalado. Execute: pip install pywebview")
+
+    cfg = load_config()
+    logger = FlowLogger(log_level=cfg.log_level)
+    sys.stdout = StdoutLogStream(logger, sys.stdout)  # type: ignore[assignment]
+    sys.stderr = StdoutLogStream(logger, sys.stderr)  # type: ignore[assignment]
+    service = FlowServiceManager()
+
+    api_holder: dict[str, Optional[_FlowWebAPI]] = {"api": None}
+    tray = SystemTrayIcon(
+        tooltip="Flow",
+        on_open=lambda: api_holder["api"].show_window() if api_holder["api"] else None,
+        on_exit=lambda: api_holder["api"].exit_app() if api_holder["api"] else None,
+    )
+    tray.start()
+
+    api = _FlowWebAPI(None, cfg, logger, service, tray)
+    api_holder["api"] = api
+
+    window = webview.create_window(
+        "Flow",
+        url=UI_HTML_PATH.as_uri(),
+        width=740,
+        height=472,
+        resizable=False,
+        frameless=True,
+        easy_drag=True,
+        background_color="#0b1220",
+        js_api=api,
+        hidden=cfg.start_minimized,
+    )
+    api.set_window(window)
+
+    webview.start(debug=False)
+    tray.stop()
+    service.stop()
+    return 0

@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flow</title>
+  <style>
+    /* =========================================================
+       RESET & PALETA DARK-SLATE / DEEP-BLUE (100% OFFLINE)
+       ========================================================= */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg-outer: #060b14;
+      --win-start: #0b1220;
+      --win-mid: #0f1b2e;
+      --win-end: #13253e;
+
+      --surface: rgba(255, 255, 255, 0.04);
+      --surface-hover: rgba(255, 255, 255, 0.07);
+      --surface-active: rgba(56, 189, 248, 0.055);
+      --surface-input: rgba(6, 12, 24, 0.55);
+
+      --border: rgba(255, 255, 255, 0.12);
+      --border-soft: rgba(255, 255, 255, 0.08);
+      --border-accent: rgba(56, 189, 248, 0.45);
+
+      --accent: #38bdf8;
+      --accent-strong: #0ea5e9;
+      --accent-hover: #7dd3fc;
+      --accent-dim: rgba(56, 189, 248, 0.14);
+      --accent-glow: rgba(56, 189, 248, 0.28);
+
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --dot-stopped: #64748b;
+      --dot-running: #22d3ee;
+      --dot-restarting: #fbbf24;
+      --danger: #f43f5e;
+      --danger-hover: #fb7185;
+
+      --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      --font-mono: 'Cascadia Code', 'Consolas', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+      --radius-win: 14px;
+      --radius-card: 10px;
+      --radius-ctrl: 7px;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--win-start);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* =========================================================
+       JANELA PRINCIPAL
+       ========================================================= */
+    .window-frame {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(145deg, var(--win-start) 0%, var(--win-mid) 52%, var(--win-end) 100%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-win);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+      padding: 16px 20px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    /* =========================================================
+       1. BARRA SUPERIOR (Flow ▾ + status + — + ×)
+       ========================================================= */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      user-select: none;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .menu-wrapper {
+      position: relative;
+    }
+
+    .menu-trigger {
+      font-family: var(--font-sans);
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctrl);
+      padding: 4px 10px 4px 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .menu-trigger:hover,
+    .menu-trigger.open {
+      background: var(--surface-hover);
+      border-color: var(--border);
+    }
+
+    .menu-caret {
+      font-size: 10px;
+      color: var(--text-secondary);
+      transition: transform 0.16s ease;
+    }
+
+    .menu-trigger.open .menu-caret {
+      transform: rotate(180deg);
+    }
+
+    .dropdown-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      min-width: 190px;
+      background: #0f1b2e;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 5px;
+      box-shadow: 0 18px 36px rgba(0, 0, 0, 0.6);
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      z-index: 50;
+    }
+
+    .dropdown-menu.open {
+      display: flex;
+    }
+
+    .dropdown-item {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      color: var(--text-primary);
+      background: transparent;
+      border: none;
+      border-radius: 6px;
+      padding: 7px 10px;
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.12s ease, color 0.12s ease;
+    }
+
+    .dropdown-item:hover {
+      background: var(--accent-dim);
+      color: var(--accent-hover);
+    }
+
+    .dropdown-sep {
+      height: 1px;
+      background: var(--border-soft);
+      margin: 3px 6px;
+    }
+
+    .dropdown-item.danger:hover {
+      background: rgba(244, 63, 94, 0.14);
+      color: #fda4af;
+    }
+
+    /* Status Pill */
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: 999px;
+      padding: 3px 11px;
+      transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--dot-stopped);
+      transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .status-pill.running {
+      color: var(--text-primary);
+      border-color: rgba(34, 211, 238, 0.35);
+      background: rgba(34, 211, 238, 0.08);
+    }
+
+    .status-pill.running .status-dot {
+      background: var(--dot-running);
+      box-shadow: 0 0 8px rgba(34, 211, 238, 0.75);
+      animation: pulseDot 1.6s ease-in-out infinite;
+    }
+
+    .status-pill.restarting {
+      color: #fde68a;
+      border-color: rgba(251, 191, 36, 0.35);
+      background: rgba(251, 191, 36, 0.08);
+    }
+
+    .status-pill.restarting .status-dot {
+      background: var(--dot-restarting);
+      box-shadow: 0 0 8px rgba(251, 191, 36, 0.75);
+      animation: pulseDot 0.65s ease-in-out infinite;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    /* Botões de janela (— e ×) */
+    .win-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: var(--radius-ctrl);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 16px;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .win-btn:hover {
+      background: var(--surface-hover);
+      color: var(--text-primary);
+    }
+
+    .win-btn.close-btn {
+      font-size: 19px;
+    }
+
+    .win-btn.close-btn:hover {
+      background: rgba(244, 63, 94, 0.18);
+      border-color: rgba(244, 63, 94, 0.35);
+      color: #fecdd3;
+    }
+
+    /* =========================================================
+       2. BLOCO PRINCIPAL: HOST | Cliente
+       ========================================================= */
+    .main-box {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      background: var(--surface);
+      display: grid;
+      grid-template-columns: 1fr 1px 1fr;
+      overflow: hidden;
+    }
+
+    .mode-divider {
+      background: var(--border);
+      margin: 18px 0;
+    }
+
+    .mode-col {
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+      transition: opacity 0.2s ease, background 0.2s ease;
+    }
+
+    .mode-col.is-active {
+      background: var(--surface-active);
+      opacity: 1;
+    }
+
+    .mode-col.is-active::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      opacity: 0.75;
+    }
+
+    .mode-col.is-dimmed {
+      opacity: 0.45;
+    }
+
+    .mode-header {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      cursor: pointer;
+      user-select: none;
+      width: fit-content;
+    }
+
+    .mode-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: 0.01em;
+    }
+
+    .mode-col.is-active .mode-title {
+      color: var(--accent-hover);
+    }
+
+    .radio-input {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      border: 1.75px solid rgba(148, 163, 184, 0.6);
+      background: var(--surface-input);
+      position: relative;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .radio-input:checked {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-dim);
+    }
+
+    .radio-input:checked::after {
+      content: "";
+      position: absolute;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    .info-line {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .ip-badge {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent-hover);
+      background: var(--accent-dim);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 1px 8px;
+      border-radius: 999px;
+    }
+
+    .pc-badge {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      padding: 1px 8px;
+      border-radius: 6px;
+    }
+
+    .btn {
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      height: 31px;
+      padding: 0 12px;
+      border-radius: var(--radius-ctrl);
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-primary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.08s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: rgba(56, 189, 248, 0.12);
+      border-color: var(--border-accent);
+      color: var(--accent-hover);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .check-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--text-primary);
+      cursor: pointer;
+      user-select: none;
+      width: fit-content;
+    }
+
+    .check-label.is-disabled {
+      color: var(--text-muted);
+      cursor: not-allowed;
+    }
+
+    .check-input {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 4px;
+      border: 1.5px solid rgba(148, 163, 184, 0.5);
+      background: var(--surface-input);
+      position: relative;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .check-input:hover:not(:disabled) {
+      border-color: var(--accent);
+    }
+
+    .check-input:checked {
+      background: var(--accent);
+      border-color: var(--accent);
+      box-shadow: 0 0 8px var(--accent-glow);
+    }
+
+    .check-input:checked::after {
+      content: "";
+      position: absolute;
+      left: 4px;
+      top: 1px;
+      width: 4px;
+      height: 8px;
+      border: solid #082f49;
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg);
+    }
+
+    .check-input:disabled {
+      cursor: not-allowed;
+    }
+
+    .field-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field-label {
+      font-size: 12px;
+      color: var(--text-secondary);
+      transition: color 0.15s ease;
+    }
+
+    .field-label.is-dimmed {
+      color: var(--text-muted);
+    }
+
+    .field-inline {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .text-input {
+      flex: 1;
+      min-width: 0;
+      height: 31px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-primary);
+      background: var(--surface-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-ctrl);
+      padding: 0 10px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .text-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .text-input:focus:not(:disabled) {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-dim);
+    }
+
+    .text-input:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* =========================================================
+       3. BLOCO "FUNÇÕES" (Pill Switches)
+       ========================================================= */
+    .features-box {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      background: var(--surface);
+      padding: 13px 18px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .section-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-secondary);
+    }
+
+    .features-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 6px 12px 6px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text-primary);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      user-select: none;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .toggle-pill:hover {
+      background: var(--surface-hover);
+      border-color: rgba(56, 189, 248, 0.35);
+    }
+
+    .toggle-pill input {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .switch-track {
+      width: 30px;
+      height: 17px;
+      border-radius: 999px;
+      background: rgba(100, 116, 139, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      position: relative;
+      flex-shrink: 0;
+      transition: background 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .switch-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #e2e8f0;
+      transition: transform 0.18s ease, background 0.18s ease;
+    }
+
+    .toggle-pill input:checked + .switch-track {
+      background: var(--accent-strong);
+      box-shadow: 0 0 10px var(--accent-glow);
+    }
+
+    .toggle-pill input:checked + .switch-track .switch-thumb {
+      transform: translateX(13px);
+      background: #ffffff;
+    }
+
+    .toggle-pill:has(input:checked) {
+      border-color: rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.07);
+    }
+
+    /* =========================================================
+       4. RODAPÉ (INICIAR | Reiniciar)
+       ========================================================= */
+    .footer-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-top: 2px;
+    }
+
+    .btn-start {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: #ffffff;
+      background: var(--accent-strong);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      border-radius: var(--radius-ctrl);
+      padding: 8px 20px;
+      cursor: pointer;
+      box-shadow: 0 4px 16px rgba(14, 165, 233, 0.3);
+      transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.08s ease;
+    }
+
+    .btn-start:hover {
+      background: #0284c7;
+      box-shadow: 0 6px 20px rgba(56, 189, 248, 0.4);
+    }
+
+    .btn-start:active {
+      transform: translateY(1px);
+    }
+
+    .btn-start.is-running {
+      background: var(--danger);
+      border-color: rgba(244, 63, 94, 0.55);
+      box-shadow: 0 4px 16px rgba(244, 63, 94, 0.3);
+    }
+
+    .btn-start.is-running:hover {
+      background: #e11d48;
+    }
+
+    .footer-sep {
+      width: 1px;
+      height: 18px;
+      background: var(--border);
+    }
+
+    .btn-restart {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: var(--radius-ctrl);
+      padding: 7px 12px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .btn-restart:hover {
+      background: var(--surface-hover);
+      border-color: var(--border);
+      color: var(--text-primary);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(10px);
+      background: #0f1b2e;
+      color: var(--text-primary);
+      border: 1px solid var(--border-accent);
+      border-radius: 8px;
+      padding: 8px 16px;
+      font-size: 12.5px;
+      font-weight: 500;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 100;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="window-frame" role="application" aria-label="Flow">
+
+    <!-- 1. BARRA SUPERIOR (área arrastável no pywebview) -->
+    <header class="topbar pywebview-drag-region">
+      <div class="topbar-left">
+        <div class="menu-wrapper">
+          <button id="menu-trigger" class="menu-trigger" onclick="toggleMenu(event)" aria-haspopup="true" aria-expanded="false">
+            Flow
+            <span class="menu-caret">▾</span>
+          </button>
+          <div id="dropdown-menu" class="dropdown-menu" role="menu">
+            <button class="dropdown-item" role="menuitem" onclick="openPcSettings()">Configurações do PC</button>
+            <button class="dropdown-item" role="menuitem" onclick="openLogs()">Log</button>
+            <div class="dropdown-sep"></div>
+            <button class="dropdown-item" role="menuitem" onclick="hideWindow()">Esconder</button>
+            <button class="dropdown-item danger" role="menuitem" onclick="exitApp()">Sair</button>
+          </div>
+        </div>
+
+        <div id="status-pill" class="status-pill" role="status" aria-live="polite">
+          <span class="status-dot"></span>
+          <span id="status-text">Parado</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <button class="win-btn" title="Minimizar" aria-label="Minimizar janela" onclick="minimizeWindow()">—</button>
+        <button class="win-btn close-btn" title="Esconder na bandeja" aria-label="Esconder janela" onclick="hideWindow()">×</button>
+      </div>
+    </header>
+
+    <!-- 2. BLOCO PRINCIPAL: HOST | Cliente -->
+    <section class="main-box" aria-label="Modo de operação">
+
+      <!-- Coluna Esquerda: Host -->
+      <div id="col-host" class="mode-col is-active">
+        <label class="mode-header">
+          <input type="radio" name="mode" value="host" class="radio-input" checked onchange="setMode('host')" />
+          <span class="mode-title">Host</span>
+        </label>
+
+        <div class="info-line" id="host-ip-line">
+          <span>IP deste PC:</span>
+          <span class="ip-badge" id="default-ip-badge">carregando...</span>
+        </div>
+
+        <div>
+          <button id="btn-server-cfg" class="btn" onclick="openServerSettings()">
+            Configuração do servidor
+          </button>
+        </div>
+
+        <label id="lbl-use-existing" class="check-label">
+          <input id="chk-use-existing" type="checkbox" class="check-input" onchange="updateHostConfigState(); saveState();" />
+          Usar configuração existente:
+        </label>
+
+        <div class="field-stack">
+          <label id="lbl-cfg-file" for="input-cfg-file" class="field-label is-dimmed">Arquivo de configuração:</label>
+          <div class="field-inline">
+            <input id="input-cfg-file" type="text" class="text-input" placeholder="Nenhum arquivo selecionado" disabled onchange="saveState()" />
+            <button id="btn-browse" class="btn" disabled onclick="browseConfig()">Procurar...</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Separador vertical -->
+      <div class="mode-divider" aria-hidden="true"></div>
+
+      <!-- Coluna Direita: Cliente -->
+      <div id="col-client" class="mode-col is-dimmed">
+        <label class="mode-header">
+          <input type="radio" name="mode" value="client" class="radio-input" onchange="setMode('client')" />
+          <span class="mode-title">Cliente</span>
+        </label>
+
+        <div class="info-line">
+          <span>Nome deste PC:</span>
+          <span class="pc-badge" id="pc-name-badge">...</span>
+        </div>
+
+        <div class="field-stack" style="margin-top: 2px;">
+          <label id="lbl-host-ip" for="input-host-ip" class="field-label is-dimmed">IP do Host:</label>
+          <input id="input-host-ip" type="text" class="text-input" placeholder="Ex: 192.168.15.114" disabled onchange="saveState()" />
+        </div>
+      </div>
+
+    </section>
+
+    <!-- 3. BLOCO "FUNÇÕES" -->
+    <section class="features-box" aria-label="Funções">
+      <div class="section-label">Funções</div>
+
+      <div class="features-row">
+        <label class="toggle-pill">
+          <input id="chk-inputs" type="checkbox" checked onchange="saveState(); showToast('Inputs (Mouse e Teclado): ' + (this.checked ? 'ativado' : 'desativado'))" />
+          <span class="switch-track"><span class="switch-thumb"></span></span>
+          <span>Inputs (Mouse e Teclado)</span>
+        </label>
+
+        <label class="toggle-pill">
+          <input id="chk-audio" type="checkbox" checked onchange="saveState(); showToast('Áudio: ' + (this.checked ? 'ativado' : 'desativado'))" />
+          <span class="switch-track"><span class="switch-thumb"></span></span>
+          <span>Áudio</span>
+        </label>
+
+        <label class="toggle-pill">
+          <input id="chk-clipboard" type="checkbox" checked onchange="saveState(); showToast('Clipboard: ' + (this.checked ? 'ativado' : 'desativado'))" />
+          <span class="switch-track"><span class="switch-thumb"></span></span>
+          <span>Clipboard</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- 4. RODAPÉ -->
+    <footer class="footer-bar">
+      <button id="btn-start" class="btn-start" onclick="toggleRun()">INICIAR</button>
+      <span class="footer-sep" aria-hidden="true"></span>
+      <button id="btn-restart" class="btn-restart" onclick="restartApp()">Reiniciar</button>
+    </footer>
+
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <script>
+    let currentMode = 'host';
+    let isRunning = false;
+    let isRestarting = false;
+    let toastTimer;
+
+    function api() {
+      return window.pywebview && window.pywebview.api ? window.pywebview.api : null;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function toggleMenu(e) {
+      e.stopPropagation();
+      const trigger = document.getElementById('menu-trigger');
+      const menu = document.getElementById('dropdown-menu');
+      const isOpen = menu.classList.toggle('open');
+      trigger.classList.toggle('open', isOpen);
+      trigger.setAttribute('aria-expanded', isOpen);
+    }
+
+    function closeMenu() {
+      document.getElementById('dropdown-menu').classList.remove('open');
+      const trigger = document.getElementById('menu-trigger');
+      trigger.classList.remove('open');
+      trigger.setAttribute('aria-expanded', 'false');
+    }
+
+    document.addEventListener('click', closeMenu);
+
+    function setMode(mode, persist = true) {
+      currentMode = mode;
+      const isHost = mode === 'host';
+
+      document.querySelector(`input[name="mode"][value="${mode}"]`).checked = true;
+      const colHost = document.getElementById('col-host');
+      const colClient = document.getElementById('col-client');
+
+      colHost.classList.toggle('is-active', isHost);
+      colHost.classList.toggle('is-dimmed', !isHost);
+      colClient.classList.toggle('is-active', !isHost);
+      colClient.classList.toggle('is-dimmed', isHost);
+
+      document.getElementById('btn-server-cfg').disabled = !isHost;
+      document.getElementById('chk-use-existing').disabled = !isHost;
+      document.getElementById('lbl-use-existing').classList.toggle('is-disabled', !isHost);
+
+      document.getElementById('input-host-ip').disabled = isHost;
+      document.getElementById('lbl-host-ip').classList.toggle('is-dimmed', isHost);
+
+      updateHostConfigState();
+      if (persist) saveState();
+    }
+
+    function updateHostConfigState() {
+      const enabled = currentMode === 'host' && document.getElementById('chk-use-existing').checked;
+      document.getElementById('input-cfg-file').disabled = !enabled;
+      document.getElementById('btn-browse').disabled = !enabled;
+      document.getElementById('lbl-cfg-file').classList.toggle('is-dimmed', !enabled);
+    }
+
+    function setStatusUI(state) {
+      const pill = document.getElementById('status-pill');
+      const text = document.getElementById('status-text');
+      const btnStart = document.getElementById('btn-start');
+
+      pill.className = `status-pill ${state === 'stopped' ? '' : state}`;
+      if (state === 'running') {
+        text.textContent = 'Executando';
+        btnStart.textContent = 'PARAR';
+        btnStart.classList.add('is-running');
+        isRunning = true;
+      } else if (state === 'restarting') {
+        text.textContent = 'Reiniciando...';
+        btnStart.textContent = 'PARAR';
+        btnStart.classList.add('is-running');
+      } else {
+        text.textContent = 'Parado';
+        btnStart.textContent = 'INICIAR';
+        btnStart.classList.remove('is-running');
+        isRunning = false;
+      }
+    }
+
+    function collectState() {
+      return {
+        role: currentMode,
+        host_ip: document.getElementById('input-host-ip').value.trim(),
+        use_existing_config: document.getElementById('chk-use-existing').checked,
+        config_file_path: document.getElementById('input-cfg-file').value.trim(),
+        enable_inputs: document.getElementById('chk-inputs').checked,
+        enable_audio: document.getElementById('chk-audio').checked,
+        enable_clipboard: document.getElementById('chk-clipboard').checked,
+      };
+    }
+
+    async function saveState() {
+      if (!api()) return;
+      await api().save_ui_state(collectState());
+    }
+
+    async function browseConfig() {
+      if (!api()) return;
+      const chosen = await api().browse_config_file();
+      if (chosen) {
+        document.getElementById('input-cfg-file').value = chosen;
+        saveState();
+        showToast('Arquivo selecionado');
+      }
+    }
+
+    async function toggleRun() {
+      if (isRestarting) return;
+      if (!api()) return;
+      if (isRunning) {
+        await api().stop_service();
+        setStatusUI('stopped');
+        showToast('Flow parado');
+      } else {
+        const res = await api().start_service(collectState());
+        if (res && res.ok) {
+          setStatusUI('running');
+          showToast('Flow iniciado');
+        } else {
+          showToast((res && res.error) || 'Erro ao iniciar Flow');
+        }
+      }
+    }
+
+    async function restartApp() {
+      if (isRestarting || !api()) return;
+      isRestarting = true;
+      setStatusUI('restarting');
+      const res = await api().restart_service(collectState());
+      setTimeout(() => {
+        isRestarting = false;
+        if (res && res.ok) {
+          setStatusUI('running');
+          showToast('Flow reiniciado');
+        } else {
+          setStatusUI('stopped');
+          showToast((res && res.error) || 'Erro ao reiniciar Flow');
+        }
+      }, 600);
+    }
+
+    function openPcSettings() {
+      closeMenu();
+      if (api()) api().open_pc_settings();
+    }
+
+    function openServerSettings() {
+      if (api()) api().open_server_settings();
+    }
+
+    function openLogs() {
+      closeMenu();
+      if (api()) api().open_logs();
+    }
+
+    function minimizeWindow() {
+      if (api()) api().minimize_window();
+    }
+
+    function hideWindow() {
+      closeMenu();
+      if (api()) api().hide_window();
+    }
+
+    function exitApp() {
+      closeMenu();
+      if (api()) api().exit_app();
+    }
+
+    function renderIps(ips, defaultIp) {
+      const line = document.getElementById('host-ip-line');
+      line.innerHTML = '<span>IP deste PC:</span>';
+      if (!ips || ips.length === 0) {
+        line.innerHTML += '<span class="mono">não encontrado</span>';
+        return;
+      }
+      ips.forEach((ip, idx) => {
+        if (idx > 0) {
+          const comma = document.createElement('span');
+          comma.className = 'mono';
+          comma.textContent = ',';
+          line.appendChild(comma);
+        }
+        const span = document.createElement('span');
+        const isDef = ip === defaultIp || (!defaultIp && idx === 0);
+        span.className = isDef ? 'ip-badge' : 'mono';
+        span.textContent = ip;
+        line.appendChild(span);
+      });
+    }
+
+    async function hydrate() {
+      if (!api()) return;
+      const data = await api().get_initial_state();
+      renderIps(data.local_ips, data.default_ip);
+      document.getElementById('pc-name-badge').textContent = data.pc_name;
+      document.getElementById('chk-use-existing').checked = !!data.use_existing_config;
+      document.getElementById('input-cfg-file').value = data.config_file_path || '';
+      document.getElementById('input-host-ip').value = data.host_ip || '';
+      document.getElementById('chk-inputs').checked = !!data.enable_inputs;
+      document.getElementById('chk-audio').checked = !!data.enable_audio;
+      document.getElementById('chk-clipboard').checked = !!data.enable_clipboard;
+      setMode(data.role || 'host', false);
+      setStatusUI(data.running ? 'running' : 'stopped');
+    }
+
+    window.addEventListener('pywebviewready', hydrate);
+  </script>
+</body>
+</html>

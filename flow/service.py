@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import time
 import uuid
 from typing import Optional
 
@@ -125,4 +126,15 @@ class FlowServiceManager:
 
     def restart(self, cfg: FlowConfig) -> None:
         self.stop()
-        self.start(cfg)
+        # Pequena pausa para o Windows liberar as portas TCP/UDP e encerrar hooks antigos
+        time.sleep(0.25)
+        last_exc: Optional[Exception] = None
+        for attempt in range(3):
+            try:
+                self.start(cfg)
+                return
+            except OSError as exc:
+                last_exc = exc
+                time.sleep(0.25 * (attempt + 1))
+        if last_exc is not None:
+            raise last_exc
