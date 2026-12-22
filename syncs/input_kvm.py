@@ -34,6 +34,26 @@ WM_KEYDOWN = 0x0100
 WM_KEYUP = 0x0101
 WM_SYSKEYDOWN = 0x0104
 WM_SYSKEYUP = 0x0105
+WM_PAINT = 0x000F
+WM_DESTROY = 0x0002
+WM_CLOSE = 0x0010
+WM_APP = 0x8000
+
+WS_POPUP = 0x80000000
+WS_EX_TOPMOST = 0x00000008
+WS_EX_TRANSPARENT = 0x00000020
+WS_EX_TOOLWINDOW = 0x00000080
+WS_EX_LAYERED = 0x00080000
+WS_EX_NOACTIVATE = 0x08000000
+
+LWA_COLORKEY = 0x00000001
+SW_HIDE = 0
+HWND_TOPMOST = wintypes.HWND(-1)
+SWP_NOSIZE = 0x0001
+SWP_NOACTIVATE = 0x0010
+SWP_SHOWWINDOW = 0x0040
+DI_NORMAL = 0x0003
+IDC_ARROW = 32512
 
 SM_CXSCREEN = 0
 SM_CYSCREEN = 1
@@ -178,8 +198,39 @@ class MOUSEKEYS(ctypes.Structure):
 
 
 HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, WPARAM, LPARAM)
+WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, WPARAM, LPARAM)
+
+
+class WNDCLASSEXW(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.UINT),
+        ("style", wintypes.UINT),
+        ("lpfnWndProc", WNDPROC),
+        ("cbClsExtra", ctypes.c_int),
+        ("cbWndExtra", ctypes.c_int),
+        ("hInstance", wintypes.HINSTANCE),
+        ("hIcon", wintypes.HICON),
+        ("hCursor", wintypes.HCURSOR),
+        ("hbrBackground", wintypes.HBRUSH),
+        ("lpszMenuName", wintypes.LPCWSTR),
+        ("lpszClassName", wintypes.LPCWSTR),
+        ("hIconSm", wintypes.HICON),
+    ]
+
+
+class PAINTSTRUCT(ctypes.Structure):
+    _fields_ = [
+        ("hdc", wintypes.HDC),
+        ("fErase", wintypes.BOOL),
+        ("rcPaint", wintypes.RECT),
+        ("fRestore", wintypes.BOOL),
+        ("fIncUpdate", wintypes.BOOL),
+        ("rgbReserved", ctypes.c_byte * 32),
+    ]
+
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
+gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 user32.GetSystemMetrics.argtypes = [ctypes.c_int]
@@ -234,6 +285,90 @@ user32.SetSystemCursor.restype = wintypes.BOOL
 
 user32.SystemParametersInfoW.argtypes = [wintypes.UINT, wintypes.UINT, ctypes.c_void_p, wintypes.UINT]
 user32.SystemParametersInfoW.restype = wintypes.BOOL
+
+user32.RegisterClassExW.argtypes = [ctypes.POINTER(WNDCLASSEXW)]
+user32.RegisterClassExW.restype = wintypes.ATOM
+
+user32.CreateWindowExW.argtypes = [
+    wintypes.DWORD,
+    wintypes.LPCWSTR,
+    wintypes.LPCWSTR,
+    wintypes.DWORD,
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_int,
+    wintypes.HWND,
+    wintypes.HMENU,
+    wintypes.HINSTANCE,
+    wintypes.LPVOID,
+]
+user32.CreateWindowExW.restype = wintypes.HWND
+
+user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, WPARAM, LPARAM]
+user32.DefWindowProcW.restype = LRESULT
+
+user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, WPARAM, LPARAM]
+user32.PostMessageW.restype = wintypes.BOOL
+
+user32.PostQuitMessage.argtypes = [ctypes.c_int]
+user32.PostQuitMessage.restype = None
+
+user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.ShowWindow.restype = wintypes.BOOL
+
+user32.SetWindowPos.argtypes = [
+    wintypes.HWND,
+    wintypes.HWND,
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_int,
+    ctypes.c_int,
+    wintypes.UINT,
+]
+user32.SetWindowPos.restype = wintypes.BOOL
+
+user32.SetLayeredWindowAttributes.argtypes = [
+    wintypes.HWND,
+    wintypes.COLORREF,
+    ctypes.c_ubyte,
+    wintypes.DWORD,
+]
+user32.SetLayeredWindowAttributes.restype = wintypes.BOOL
+
+user32.LoadCursorW.argtypes = [wintypes.HINSTANCE, ctypes.c_void_p]
+user32.LoadCursorW.restype = wintypes.HCURSOR
+
+user32.BeginPaint.argtypes = [wintypes.HWND, ctypes.POINTER(PAINTSTRUCT)]
+user32.BeginPaint.restype = wintypes.HDC
+
+user32.EndPaint.argtypes = [wintypes.HWND, ctypes.POINTER(PAINTSTRUCT)]
+user32.EndPaint.restype = wintypes.BOOL
+
+user32.FillRect.argtypes = [wintypes.HDC, ctypes.POINTER(wintypes.RECT), wintypes.HBRUSH]
+user32.FillRect.restype = ctypes.c_int
+
+user32.DrawIconEx.argtypes = [
+    wintypes.HDC,
+    ctypes.c_int,
+    ctypes.c_int,
+    wintypes.HICON,
+    ctypes.c_int,
+    ctypes.c_int,
+    wintypes.UINT,
+    wintypes.HBRUSH,
+    wintypes.UINT,
+]
+user32.DrawIconEx.restype = wintypes.BOOL
+
+gdi32.CreateSolidBrush.argtypes = [wintypes.COLORREF]
+gdi32.CreateSolidBrush.restype = wintypes.HBRUSH
+
+gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
+gdi32.DeleteObject.restype = wintypes.BOOL
+
+kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+kernel32.GetModuleHandleW.restype = wintypes.HINSTANCE
 
 kernel32.GetCurrentThreadId.argtypes = []
 kernel32.GetCurrentThreadId.restype = wintypes.DWORD
@@ -723,6 +858,108 @@ class InputHost:
             return True
 
 
+class _CursorOverlay:
+    """
+    Click-through transparent topmost window that draws the Windows arrow cursor
+    at (x, y) on headless Clients where Windows hides the hardware cursor sprite.
+    """
+
+    WM_MOVE_CURSOR = WM_APP + 1
+    WM_HIDE_CURSOR = WM_APP + 2
+    COLOR_KEY = 0x00FF00FF  # Magenta
+
+    def __init__(self) -> None:
+        self._hwnd: Optional[wintypes.HWND] = None
+        self._ready = threading.Event()
+        self._stop_event = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+        self._ready.wait(timeout=2.0)
+
+    def move(self, x: int, y: int) -> None:
+        if self._hwnd:
+            user32.PostMessageW(self._hwnd, self.WM_MOVE_CURSOR, x & 0xFFFFFFFF, y & 0xFFFFFFFF)
+
+    def hide(self) -> None:
+        if self._hwnd:
+            user32.PostMessageW(self._hwnd, self.WM_HIDE_CURSOR, 0, 0)
+
+    def close(self) -> None:
+        self._stop_event.set()
+        if self._hwnd:
+            user32.PostMessageW(self._hwnd, WM_CLOSE, 0, 0)
+
+    def _run(self) -> None:
+        hinst = kernel32.GetModuleHandleW(None)
+        bg_brush = gdi32.CreateSolidBrush(self.COLOR_KEY)
+        arrow = user32.LoadCursorW(None, ctypes.c_void_p(IDC_ARROW))
+        class_name = f"SyncsCursorOverlay_{id(self)}"
+
+        def wnd_proc(hwnd: wintypes.HWND, msg: int, wParam: int, lParam: int) -> int:
+            if msg == self.WM_MOVE_CURSOR:
+                x = ctypes.c_int32(wParam).value
+                y = ctypes.c_int32(lParam).value
+                user32.SetWindowPos(
+                    hwnd, HWND_TOPMOST, x, y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW
+                )
+                return 0
+            if msg == self.WM_HIDE_CURSOR:
+                user32.ShowWindow(hwnd, SW_HIDE)
+                return 0
+            if msg == WM_PAINT:
+                ps = PAINTSTRUCT()
+                hdc = user32.BeginPaint(hwnd, ctypes.byref(ps))
+                if hdc:
+                    rc = wintypes.RECT(0, 0, 32, 32)
+                    user32.FillRect(hdc, ctypes.byref(rc), bg_brush)
+                    if arrow:
+                        user32.DrawIconEx(hdc, 0, 0, arrow, 32, 32, 0, None, DI_NORMAL)
+                    user32.EndPaint(hwnd, ctypes.byref(ps))
+                return 0
+            if msg == WM_DESTROY:
+                user32.PostQuitMessage(0)
+                return 0
+            return user32.DefWindowProcW(hwnd, msg, wParam, lParam)
+
+        cb = WNDPROC(wnd_proc)
+        wc = WNDCLASSEXW(
+            cbSize=ctypes.sizeof(WNDCLASSEXW),
+            style=0,
+            lpfnWndProc=cb,
+            cbClsExtra=0,
+            cbWndExtra=0,
+            hInstance=hinst,
+            hIcon=None,
+            hCursor=None,
+            hbrBackground=bg_brush,
+            lpszMenuName=None,
+            lpszClassName=class_name,
+            hIconSm=None,
+        )
+        user32.RegisterClassExW(ctypes.byref(wc))
+
+        ex_style = (
+            WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+        )
+        hwnd = user32.CreateWindowExW(
+            ex_style, class_name, "", WS_POPUP, 0, 0, 32, 32, None, None, hinst, None
+        )
+        if hwnd:
+            user32.SetLayeredWindowAttributes(hwnd, self.COLOR_KEY, 0, LWA_COLORKEY)
+            self._hwnd = hwnd
+        self._ready.set()
+
+        msg = wintypes.MSG()
+        while not self._stop_event.is_set() and self._hwnd:
+            ret = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
+            if ret <= 0:
+                break
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+
+        gdi32.DeleteObject(bg_brush)
+
+
 class InputClient:
     """Runs on a Client: connects to Host and injects received mouse & keyboard events."""
 
@@ -747,6 +984,13 @@ class InputClient:
                 pass
 
     def _loop(self) -> None:
+        overlay = _CursorOverlay()
+        try:
+            self._run_client_loop(overlay)
+        finally:
+            overlay.close()
+
+    def _run_client_loop(self, overlay: _CursorOverlay) -> None:
         while not self._stop_event.is_set():
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             sock.settimeout(10.0)
@@ -766,8 +1010,10 @@ class InputClient:
                     if ev_type == EV_ENTER:
                         print(f"[INPUT] Cursor entrou na tela ({a}, {b})")
                         _inject_mouse_move_abs(a, b, w, h)
+                        overlay.move(a, b)
                     elif ev_type == EV_MOUSE_ABS:
                         _inject_mouse_move_abs(a, b, w, h)
+                        overlay.move(a, b)
                     elif ev_type == EV_MOUSE_BTN:
                         _inject_mouse_button(a, bool(b))
                     elif ev_type == EV_MOUSE_WHEEL:
@@ -775,7 +1021,7 @@ class InputClient:
                     elif ev_type == EV_KEY:
                         _inject_key(a, b, bool(c), bool(d))
                     elif ev_type == EV_LEAVE:
-                        # Park cursor in bottom-left corner when leaving Client screen
+                        overlay.hide()
                         _inject_mouse_move_abs(0, h - 1, w, h)
             except (OSError, ProtocolError) as exc:
                 if not self._stop_event.is_set():
