@@ -15,6 +15,7 @@ from typing import Optional
 
 from flow.config import (
     FlowConfig,
+    apply_autostart,
     get_config_dir,
     load_config,
     save_config,
@@ -30,6 +31,7 @@ except ImportError:
     webview = None  # type: ignore[assignment]
 
 UI_HTML_PATH = Path(__file__).resolve().parent / "ui" / "index.html"
+CONFIG_HTML_PATH = Path(__file__).resolve().parent / "ui" / "config.html"
 
 
 def is_webview_available() -> bool:
@@ -41,6 +43,7 @@ class _FlowWebAPI:
 
     def __init__(self, window, cfg: FlowConfig, logger: FlowLogger, service: FlowServiceManager, tray: SystemTrayIcon) -> None:
         self._window = window
+        self._config_window = None
         self.cfg = cfg
         self.logger = logger
         self.service = service
@@ -116,46 +119,112 @@ class _FlowWebAPI:
 
     def _run_tk_dialog(self, builder_name: str) -> None:
         def _worker() -> None:
-            from flow.gui import FlowApp
+            try:
+                from flow.gui import FlowApp
+                from flow.theme import apply_theme
 
-            root = tk.Tk()
-            root.withdraw()
-            app = FlowApp.__new__(FlowApp)
-            app.root = root
-            app.cfg = self.cfg
-            app.logger = self.logger
-            app.service = self.service
-            app._log_window = None
-            app._log_text = None
-            app._host_cfg_window = None
-            app._pc_cfg_window = None
-            # Reuse theme setup
-            from flow.theme import apply_theme
-            apply_theme(root)
-            getattr(app, builder_name)()
-            # Refresh PC name in webview after settings close
-            win = getattr(app, {
-                "open_pc_settings": "_pc_cfg_window",
-                "open_host_settings": "_host_cfg_window",
-                "open_log_window": "_log_window",
-            }[builder_name])
-            if win is not None:
-                win.protocol("WM_DELETE_WINDOW", lambda: (win.destroy(), root.quit()))
-                win.bind("<Destroy>", lambda e: root.quit() if e.widget is win else None)
-            root.mainloop()
-            root.destroy()
-            if self._window is not None:
-                try:
-                    self._window.evaluate_js(
-                        f"document.getElementById('pc-name-badge').textContent = {self.cfg.pc_name!r};"
-                    )
-                except Exception:
-                    pass
+                root = tk.Tk()
+                root.withdraw()
+                app = FlowApp.__new__(FlowApp)
+                app.root = root
+                app.cfg = self.cfg
+                app.logger = self.logger
+                app.service = self.service
+                app._log_window = None
+                app._log_text = None
+                app._host_cfg_window = None
+                app._pc_cfg_window = None
+                apply_theme(root)
+                getattr(app, builder_name)()
+                win = getattr(app, {
+                    "open_pc_settings": "_pc_cfg_window",
+                    "open_host_settings": "_host_cfg_window",
+                    "open_log_window": "_log_window",
+                }[builder_name])
+                if win is not None:
+                    win.protocol("WM_DELETE_WINDOW", lambda: (win.destroy(), root.quit()))
+                    win.bind("<Destroy>", lambda e: root.quit() if e.widget is win else None)
+                root.mainloop()
+                root.destroy()
+                if self._window is not None:
+                    try:
+                        self._window.evaluate_js(
+                            f"document.getElementById('pc-name-badge').textContent = {self.cfg.pc_name!r};"
+                        )
+                    except Exception:
+                        pass
+            except Exception as exc:
+                print(f"[ERRO ao abrir janela '{builder_name}'] {exc}")
 
         threading.Thread(target=_worker, daemon=True).start()
 
+    def get_config(self) -> dict:
+        return {
+            "pc_name": self.cfg.pc_name,
+            "language": self.cfg.language,
+            "port": self.cfg.port,
+            "auto_start": self.cfg.auto_start,
+            "start_minimized": self.cfg.start_minimized,
+            "log_level": self.cfg.log_level,
+        }
+
+    def save_pc_config(self, data: dict) -> dict:
+        try:
+            port_val = int(data.get("port", self.cfg.port))
+            if not (1024 <= port_val <= 65530):
+                return {"ok": False, "error": "Porta inválida (use entre 1024 e 65530)."}
+        except (TypeError, ValueError):
+            return {"ok": False, "error": "Porta inválida."}
+
+        self.cfg.pc_name = str(data.get("pc_name", "")).strip() or self.cfg.pc_name
+        self.cfg.language = str(data.get("language", self.cfg.language))
+        self.cfg.port = port_val
+        self.cfg.auto_start = bool(data.get("auto_start", self.cfg.auto_start))
+        self.cfg.start_minimized = bool(data.get("start_minimized", self.cfg.start_minimized))
+        self.cfg.log_level = str(data.get("log_level", self.cfg.log_level))
+        self.logger.set_level(self.cfg.log_level)
+
+        save_config(self.cfg)
+        apply_autostart(self.cfg.auto_start)
+        self.logger.log("Configuração salva.", level="INFO")
+
+        if self._window is not None:
+            try:
+                self._window.evaluate_js(
+                    f"document.getElementById('pc-name-badge').textContent = {self.cfg.pc_name!r};"
+                )
+            except Exception:
+                pass
+        return {"ok": True}
+
+    def close_config_window(self) -> None:
+        if self._config_window is not None:
+            win = self._config_window
+            self._config_window = None
+            try:
+                win.destroy()
+            except Exception:
+                pass
+
     def open_pc_settings(self) -> None:
-        self._run_tk_dialog("open_pc_settings")
+        if self._config_window is not None:
+            try:
+                self._config_window.show()
+                return
+            except Exception:
+                self._config_window = None
+
+        self._config_window = webview.create_window(
+            "Flow — Configuração",
+            url=CONFIG_HTML_PATH.as_uri(),
+            width=510,
+            height=575,
+            resizable=False,
+            frameless=True,
+            easy_drag=True,
+            background_color="#0b1220",
+            js_api=self,
+        )
 
     def open_server_settings(self) -> None:
         self._run_tk_dialog("open_host_settings")

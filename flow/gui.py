@@ -269,7 +269,7 @@ class FlowApp:
             relief="flat",
         )
         flow_menu = tk.Menu(flow_menubtn, tearoff=False)
-        flow_menu.add_command(label="Configurações do PC", command=self.open_pc_settings)
+        flow_menu.add_command(label="Configuração", command=self.open_pc_settings)
         flow_menu.add_command(label="Log", command=self.open_log_window)
         flow_menu.add_separator()
         flow_menu.add_command(label="Esconder", command=self.hide_to_tray)
@@ -723,11 +723,6 @@ class FlowApp:
     def _center_on_parent(self, win: tk.Toplevel) -> None:
         win.update_idletasks()
         self.root.update_idletasks()
-        pw = self.root.winfo_width()
-        ph = self.root.winfo_height()
-        px = self.root.winfo_rootx()
-        py = self.root.winfo_rooty()
-
         ww = win.winfo_width()
         wh = win.winfo_height()
         if ww <= 1:
@@ -735,8 +730,19 @@ class FlowApp:
         if wh <= 1:
             wh = win.winfo_reqheight()
 
-        x = px + (pw - ww) // 2
-        y = py + (ph - wh) // 2
+        if self.root.winfo_viewable():
+            pw = self.root.winfo_width()
+            ph = self.root.winfo_height()
+            px = self.root.winfo_rootx()
+            py = self.root.winfo_rooty()
+            x = px + (pw - ww) // 2
+            y = py + (ph - wh) // 2
+        else:
+            sw = win.winfo_screenwidth()
+            sh = win.winfo_screenheight()
+            x = (sw - ww) // 2
+            y = (sh - wh) // 2
+
         win.geometry(f"+{max(0, x)}+{max(0, y)}")
 
     def open_config_folder(self) -> None:
@@ -753,7 +759,10 @@ class FlowApp:
         win.title("Flow — Configurações do servidor")
         win.configure(bg=BG_APP)
         win.resizable(False, False)
-        win.transient(self.root)
+        if self.root.winfo_viewable():
+            win.transient(self.root)
+        else:
+            win.attributes("-topmost", True)
         self._host_cfg_window = win
 
         notebook = ttk.Notebook(win)
@@ -970,16 +979,69 @@ class FlowApp:
             return
 
         win = tk.Toplevel(self.root)
-        win.title("Flow — Configurações do PC")
+        win.title("Flow — Configuração")
         win.configure(bg=BG_APP)
         win.resizable(False, False)
-        win.transient(self.root)
-        win.grab_set()
+        win.overrideredirect(True)
+        if self.root.winfo_viewable():
+            win.transient(self.root)
+            win.grab_set()
+        else:
+            win.attributes("-topmost", True)
         self._pc_cfg_window = win
 
-        frame = tk.Frame(win, bg=BG_APP, padx=18, pady=16)
-        frame.grid(row=0, column=0, sticky="nsew")
-        frame.columnconfigure(0, weight=1)
+        drag_offset = [0, 0]
+
+        def start_drag(e: tk.Event) -> None:
+            drag_offset[0] = e.x_root - win.winfo_x()
+            drag_offset[1] = e.y_root - win.winfo_y()
+
+        def do_drag(e: tk.Event) -> None:
+            win.geometry(f"+{e.x_root - drag_offset[0]}+{e.y_root - drag_offset[1]}")
+
+        outer = tk.Frame(
+            win,
+            bg=BG_APP,
+            highlightbackground="#1C2938",
+            highlightthickness=1,
+            bd=0,
+        )
+        outer.pack(fill="both", expand=True)
+
+        # Header matching main window
+        top_bar = tk.Frame(outer, bg=BG_APP, padx=22, pady=14)
+        top_bar.pack(fill="x")
+        top_bar.bind("<ButtonPress-1>", start_drag)
+        top_bar.bind("<B1-Motion>", do_drag)
+
+        title_lbl = tk.Label(
+            top_bar,
+            text="Configuração",
+            bg=BG_APP,
+            fg=TEXT_PRIMARY,
+            font=(FONT_FAMILY, 12, "bold"),
+        )
+        title_lbl.pack(side="left")
+        title_lbl.bind("<ButtonPress-1>", start_drag)
+        title_lbl.bind("<B1-Motion>", do_drag)
+
+        close_btn = tk.Label(
+            top_bar,
+            text="✕",
+            bg=BG_APP,
+            fg=TEXT_SECONDARY,
+            font=(FONT_FAMILY, 10),
+            cursor="hand2",
+            width=3,
+            pady=2,
+        )
+        close_btn.pack(side="right")
+        close_btn.bind("<Button-1>", lambda _e: win.destroy())
+        close_btn.bind("<Enter>", lambda _e: close_btn.configure(bg="#B91C1C", fg="#FFFFFF"))
+        close_btn.bind("<Leave>", lambda _e: close_btn.configure(bg=BG_APP, fg=TEXT_SECONDARY))
+
+        body = tk.Frame(outer, bg=BG_APP, padx=22)
+        body.pack(fill="both", expand=True)
 
         name_var = tk.StringVar(value=self.cfg.pc_name)
         lang_var = tk.StringVar(value=self.cfg.language)
@@ -988,46 +1050,84 @@ class FlowApp:
         minimized_var = tk.BooleanVar(value=self.cfg.start_minimized)
         log_var = tk.StringVar(value=self.cfg.log_level)
 
-        general_card = make_card(frame, title="Geral", padding=14)
-        general_card.grid(row=0, column=0, sticky="ew", pady=(0, 12))
-        gen = general_card.body  # type: ignore[attr-defined]
-        gen.columnconfigure(1, weight=1)
+        # Card 1: GERAL (with cyan top accent bar matching main card)
+        gen_card = tk.Frame(
+            body, bg=BG_CARD_ACTIVE, highlightbackground=BORDER, highlightthickness=1, bd=0
+        )
+        gen_card.pack(fill="x", pady=(0, 14))
+        tk.Frame(gen_card, bg=BORDER_ACTIVE, height=2).pack(fill="x")
 
-        ttk.Label(gen, text="Nome do PC:").grid(row=0, column=0, sticky="w", pady=4)
-        ttk.Entry(gen, textvariable=name_var, width=28).grid(
-            row=0, column=1, sticky="ew", pady=4, padx=(10, 0)
+        gen_inner = tk.Frame(gen_card, bg=BG_CARD_ACTIVE, padx=20, pady=14)
+        gen_inner.pack(fill="both", expand=True)
+        gen_inner.columnconfigure(1, weight=1)
+
+        tk.Label(
+            gen_inner,
+            text="GERAL",
+            bg=BG_CARD_ACTIVE,
+            fg=ACCENT_TEXT,
+            font=(FONT_FAMILY, 8, "bold"),
+            anchor="w",
+        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
+
+        tk.Label(
+            gen_inner, text="Nome do PC:", bg=BG_CARD_ACTIVE, fg=TEXT_SECONDARY, font=(FONT_FAMILY, 9)
+        ).grid(row=1, column=0, sticky="w", pady=5)
+        ttk.Entry(gen_inner, textvariable=name_var, width=30).grid(
+            row=1, column=1, sticky="ew", pady=5, padx=(12, 0)
         )
 
-        ttk.Label(gen, text="Idioma:").grid(row=1, column=0, sticky="w", pady=4)
-        ttk.Combobox(gen, textvariable=lang_var, values=LANGUAGES, state="readonly", width=25).grid(
-            row=1, column=1, sticky="ew", pady=4, padx=(10, 0)
+        tk.Label(
+            gen_inner, text="Idioma:", bg=BG_CARD_ACTIVE, fg=TEXT_SECONDARY, font=(FONT_FAMILY, 9)
+        ).grid(row=2, column=0, sticky="w", pady=5)
+        ttk.Combobox(gen_inner, textvariable=lang_var, values=LANGUAGES, state="readonly", width=27).grid(
+            row=2, column=1, sticky="ew", pady=5, padx=(12, 0)
         )
 
-        ttk.Label(gen, text="Porta:").grid(row=2, column=0, sticky="w", pady=4)
-        ttk.Entry(gen, textvariable=port_var, width=12).grid(
-            row=2, column=1, sticky="w", pady=4, padx=(10, 0)
+        tk.Label(
+            gen_inner, text="Porta base:", bg=BG_CARD_ACTIVE, fg=TEXT_SECONDARY, font=(FONT_FAMILY, 9)
+        ).grid(row=3, column=0, sticky="w", pady=5)
+        ttk.Entry(gen_inner, textvariable=port_var, width=12).grid(
+            row=3, column=1, sticky="w", pady=5, padx=(12, 0)
         )
 
-        sys_card = make_card(frame, title="Sistema e Logs", padding=14)
-        sys_card.grid(row=1, column=0, sticky="ew", pady=(0, 16))
-        sys_body = sys_card.body  # type: ignore[attr-defined]
-        sys_body.columnconfigure(1, weight=1)
+        # Card 2: SISTEMA E LOGS
+        sys_card = tk.Frame(
+            body, bg=BG_CARD, highlightbackground=BORDER, highlightthickness=1, bd=0
+        )
+        sys_card.pack(fill="x", pady=(0, 18))
 
-        ModernCheckbox(
-            sys_body, text="Iniciar sozinho com o sistema", variable=autostart_var
-        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=4)
+        sys_inner = tk.Frame(sys_card, bg=BG_CARD, padx=20, pady=14)
+        sys_inner.pack(fill="both", expand=True)
+        sys_inner.columnconfigure(1, weight=1)
 
-        ModernCheckbox(
-            sys_body, text="Iniciar minimizado", variable=minimized_var
-        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=4)
+        tk.Label(
+            sys_inner,
+            text="SISTEMA E LOGS",
+            bg=BG_CARD,
+            fg=TEXT_SECONDARY,
+            font=(FONT_FAMILY, 8, "bold"),
+            anchor="w",
+        ).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
 
-        ttk.Label(sys_body, text="Tipo de log salvo:").grid(row=2, column=0, sticky="w", pady=(8, 2))
-        ttk.Combobox(sys_body, textvariable=log_var, values=LOG_LEVELS, state="readonly", width=25).grid(
-            row=2, column=1, sticky="ew", pady=(8, 2), padx=(10, 0)
+        toggles_row = tk.Frame(sys_inner, bg=BG_CARD)
+        toggles_row.grid(row=1, column=0, columnspan=2, sticky="w", pady=(0, 12))
+
+        ModernTogglePill(toggles_row, "Iniciar com o sistema", autostart_var).pack(
+            side="left", padx=(0, 10)
+        )
+        ModernTogglePill(toggles_row, "Iniciar minimizado", minimized_var).pack(side="left")
+
+        tk.Label(
+            sys_inner, text="Tipo de log salvo:", bg=BG_CARD, fg=TEXT_SECONDARY, font=(FONT_FAMILY, 9)
+        ).grid(row=2, column=0, sticky="w", pady=4)
+        ttk.Combobox(sys_inner, textvariable=log_var, values=LOG_LEVELS, state="readonly", width=22).grid(
+            row=2, column=1, sticky="ew", pady=4, padx=(12, 0)
         )
 
-        btns = tk.Frame(frame, bg=BG_APP)
-        btns.grid(row=2, column=0, sticky="e")
+        # Footer matching main window: SALVAR | Cancelar
+        btns = tk.Frame(body, bg=BG_APP)
+        btns.pack(fill="x", pady=(0, 18))
 
         def on_save() -> None:
             try:
@@ -1039,7 +1139,8 @@ class FlowApp:
                 return
 
             self.cfg.pc_name = name_var.get().strip() or self.cfg.pc_name
-            self._client_name_lbl.configure(text=self.cfg.pc_name)
+            if hasattr(self, "_client_name_lbl"):
+                self._client_name_lbl.configure(text=self.cfg.pc_name)
             self.cfg.language = lang_var.get()
             self.cfg.port = port_val
             self.cfg.auto_start = bool(autostart_var.get())
@@ -1049,17 +1150,33 @@ class FlowApp:
 
             save_config(self.cfg)
             apply_autostart(self.cfg.auto_start)
-            self.logger.log("Configurações do PC salvas.", level="INFO")
+            self.logger.log("Configuração salva.", level="INFO")
             win.destroy()
 
-        ttk.Button(btns, text="Salvar", style="Primary.TButton", width=12, command=on_save).pack(
-            side="left", padx=(0, 8)
+        ttk.Button(btns, text="SALVAR", style="Start.TButton", command=on_save).pack(side="left")
+        tk.Frame(btns, bg=BORDER, width=1, height=26).pack(side="left", padx=16)
+
+        cancel_lbl = tk.Label(
+            btns,
+            text="Cancelar",
+            bg=BG_APP,
+            fg=TEXT_SECONDARY,
+            font=(FONT_FAMILY, 9, "bold"),
+            cursor="hand2",
+            padx=8,
+            pady=6,
         )
-        ttk.Button(btns, text="Cancelar", style="Outline.TButton", width=12, command=win.destroy).pack(
-            side="left"
-        )
+        cancel_lbl.pack(side="left")
+        cancel_lbl.bind("<Button-1>", lambda _e: win.destroy())
+        cancel_lbl.bind("<Enter>", lambda _e: cancel_lbl.configure(fg=TEXT_PRIMARY))
+        cancel_lbl.bind("<Leave>", lambda _e: cancel_lbl.configure(fg=TEXT_SECONDARY))
+
+        win.bind("<Escape>", lambda _e: win.destroy())
         self._center_on_parent(win)
         apply_dark_titlebar(win)
+        win.deiconify()
+        win.lift()
+        win.focus_force()
 
     def open_log_window(self) -> None:
         if self._log_window is not None and self._log_window.winfo_exists():
