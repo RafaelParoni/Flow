@@ -1005,21 +1005,6 @@
           </div>
         </div>
         <div class="radio-row">
-          <label><input type="radio" name="act-type" value="toggle_screen" onchange="updateActionModalState()" /> Toggle screen</label>
-        </div>
-        <div class="radio-row">
-          <label><input type="radio" name="act-type" value="switch_direction" onchange="updateActionModalState()" /> Mude de direção</label>
-          <div class="select-wrap" style="min-width: 135px;">
-            <select id="act-direction" class="select-input" style="height: 30px;">
-              <option value="left">esquerda</option>
-              <option value="right">direita</option>
-              <option value="up">cima</option>
-              <option value="down">baixo</option>
-            </select>
-            <span class="select-arrow" aria-hidden="true"></span>
-          </div>
-        </div>
-        <div class="radio-row">
           <label><input type="radio" name="act-type" value="lock_cursor" onchange="updateActionModalState()" /> Travar cursor na tela</label>
           <div class="select-wrap" style="min-width: 135px;">
             <select id="act-lock-mode" class="select-input" style="height: 30px;">
@@ -1435,11 +1420,6 @@
       if (t === 'key_up') return `Soltar ${act.key || '—'}${where}`;
       if (t === 'key_tap') return `Pressionar e soltar ${act.key || '—'}${where}`;
       if (t === 'switch_to_screen') return `Mudar para tela ${act.target_screen || '—'}`;
-      if (t === 'toggle_screen') return 'Alternar tela (Toggle screen)';
-      if (t === 'switch_direction') {
-        const dirMap = { left: 'esquerda', right: 'direita', up: 'cima', down: 'baixo' };
-        return `Mudar de direção: ${dirMap[act.direction] || act.direction}`;
-      }
       if (t === 'lock_cursor') {
         const modeMap = { toggle: 'alternar', on: 'ativar', off: 'desativar' };
         return `Travar cursor na tela (${modeMap[act.lock_mode] || act.lock_mode})`;
@@ -1642,7 +1622,6 @@
       document.querySelectorAll('input[name="act-type"]').forEach(r => { r.checked = r.value === (existing.type || 'key_tap'); });
       document.getElementById('act-key-input').value = existing.key || '';
       document.getElementById('act-only-targets').checked = targetList.length > 0;
-      document.getElementById('act-direction').value = existing.direction || 'left';
       document.getElementById('act-lock-mode').value = existing.lock_mode || 'toggle';
       document.querySelectorAll('input[name="act-trigger-on"]').forEach(r => { r.checked = r.value === (existing.trigger_on || 'press'); });
 
@@ -1659,7 +1638,6 @@
       const onlyTargets = isKey && document.getElementById('act-only-targets').checked;
       document.getElementById('act-target-screens').classList.toggle('disabled', !onlyTargets);
       document.getElementById('act-switch-screen').disabled = type !== 'switch_to_screen';
-      document.getElementById('act-direction').disabled = type !== 'switch_direction';
       document.getElementById('act-lock-mode').disabled = type !== 'lock_cursor';
     }
 
@@ -1688,7 +1666,6 @@
         key: isKey ? key : '',
         target_screens: targetScreens,
         target_screen: document.getElementById('act-switch-screen').value || '',
-        direction: document.getElementById('act-direction').value || 'left',
         lock_mode: document.getElementById('act-lock-mode').value || 'toggle',
         trigger_on: triggerOn,
       };

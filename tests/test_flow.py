@@ -656,6 +656,55 @@ class TestHotkeys(unittest.TestCase):
             host._action_queue.put(None)
             worker.join(timeout=2.0)
 
+    def test_switch_to_screen_and_lock_cursor_on_client2(self) -> None:
+        host = InputHost(input_port=0, host_name="PC-HOST")
+        host._host_x, host._host_y, host._host_w, host._host_h = 0, 0, 1920, 1080
+        host._center_x, host._center_y = 960, 540
+
+        s1 = mock.Mock()
+        s1.hostname = "CLIENTE-1"
+        s1.ip = "10.0.0.1"
+        s1.width = 1280
+        s1.height = 720
+        s2 = mock.Mock()
+        s2.hostname = "CLIENTE-2"
+        s2.ip = "10.0.0.2"
+        s2.width = 1920
+        s2.height = 1080
+        host._screens = [s1, s2]
+
+        with mock.patch("flow.input_kvm.user32.SetCursorPos"), mock.patch(
+            "flow.input_kvm._hide_system_cursor"
+        ), mock.patch("flow.input_kvm._restore_system_cursor"):
+            # Teleporta direto para CLIENTE-2
+            host._execute_hotkey_action(
+                {"type": "switch_to_screen", "target_screen": "CLIENTE-2"}
+            )
+            self.assertEqual(host._active_idx, 1)
+            self.assertEqual((host._remote_x, host._remote_y), (960, 540))
+            s2.enqueue.assert_any_call(pack_input_event(EV_ENTER, 960, 540))
+
+            # Ativa travar cursor na tela (CLIENTE-2)
+            host._execute_hotkey_action({"type": "lock_cursor", "lock_mode": "on"})
+            self.assertTrue(host._cursor_locked)
+
+            # Tenta sair pela borda esquerda (sem grade!) -> permanece travado no CLIENTE-2
+            host._remote_x = 0
+            host._remote_y = 540
+            host._handle_mouse_event(
+                WM_MOUSEMOVE, MSLLHOOKSTRUCT(pt=POINT(host._center_x - 200, host._center_y))
+            )
+            self.assertEqual(host._active_idx, 1)
+            self.assertEqual(host._remote_x, 0)
+
+            # Desativa trava e volta para o Host via switch_to_screen
+            host._execute_hotkey_action({"type": "lock_cursor", "lock_mode": "off"})
+            self.assertFalse(host._cursor_locked)
+            host._execute_hotkey_action(
+                {"type": "switch_to_screen", "target_screen": "PC-HOST"}
+            )
+            self.assertEqual(host._active_idx, -1)
+
 
 if __name__ == "__main__":
     unittest.main()

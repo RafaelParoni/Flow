@@ -336,6 +336,7 @@ class InputHost:
         self._host_name: str = host_name or socket.gethostname()
         self._hotkeys: list[dict] = list(hotkeys) if hotkeys else []
         self._active_mods: set[str] = set()
+        self._held_keys: set[int] = set()
         self._cursor_locked: bool = False
         self._last_client_name: Optional[str] = None
         self._local_backend = SendInputBackend()
@@ -560,36 +561,18 @@ class InputHost:
                     if self._active_idx != -1:
                         self._screens[self._active_idx].enqueue(pack_input_event(EV_LEAVE))
                     self._switch_to_host(self._center_x, self._center_y)
+                    log_msg = f"[ATALHO] Mudar para tela -> {self._host_name} (Host)"
                 else:
                     idx = self._find_screen_index_by_name(target)
-                    if idx is not None:
+                    if idx is None:
+                        log_msg = f"[ATALHO] Tela '{target}' não encontrada/conectada."
+                    else:
                         if self._active_idx != -1 and self._active_idx != idx:
                             self._screens[self._active_idx].enqueue(pack_input_event(EV_LEAVE))
                         sc = self._screens[idx]
                         self._last_client_name = sc.hostname
                         self._switch_to_client(idx, sc.width // 2, sc.height // 2)
-                return
-            elif atype == "toggle_screen":
-                if self._active_idx == -1:
-                    if not self._screens:
-                        return
-                    idx = None
-                    if self._last_client_name:
-                        idx = self._find_screen_index_by_name(self._last_client_name)
-                    if idx is None:
-                        idx = 0
-                    sc = self._screens[idx]
-                    self._last_client_name = sc.hostname
-                    self._switch_to_client(idx, sc.width // 2, sc.height // 2)
-                else:
-                    self._last_client_name = self._screens[self._active_idx].hostname
-                    self._screens[self._active_idx].enqueue(pack_input_event(EV_LEAVE))
-                    self._switch_to_host(self._center_x, self._center_y)
-                return
-            elif atype == "switch_direction":
-                direction = str(action.get("direction") or "left").lower()
-                self._grid_transition(cur_name, direction, 0.5, 0.5)
-                return
+                        log_msg = f"[ATALHO] Mudar para tela -> {sc.hostname}"
             elif atype == "lock_cursor":
                 mode = str(action.get("lock_mode") or "toggle").lower()
                 if mode == "toggle":
@@ -598,7 +581,10 @@ class InputHost:
                     self._cursor_locked = True
                 elif mode == "off":
                     self._cursor_locked = False
-                log_msg = f"[ATALHO] Travar cursor na tela: {'ON' if self._cursor_locked else 'OFF'}"
+                log_msg = (
+                    f"[ATALHO] Travar cursor na tela ({cur_name}): "
+                    f"{'ON' if self._cursor_locked else 'OFF'}"
+                )
             else:
                 return
 
@@ -836,7 +822,10 @@ class InputHost:
                 rx = max(0.0, min(1.0, raw_x / max(1, screen.width)))
                 ry = max(0.0, min(1.0, raw_y / max(1, screen.height)))
 
-                if self._layout_grid and not self._cursor_locked:
+                if self._cursor_locked:
+                    new_x = max(0, min(screen.width - 1, raw_x))
+                    new_y = max(0, min(screen.height - 1, raw_y))
+                elif self._layout_grid:
                     if raw_x < 0 and self._grid_transition(screen.hostname, "left", rx, ry):
                         return True
                     if raw_x >= screen.width and self._grid_transition(screen.hostname, "right", rx, ry):
@@ -845,9 +834,6 @@ class InputHost:
                         return True
                     if raw_y >= screen.height and self._grid_transition(screen.hostname, "down", rx, ry):
                         return True
-                    new_x = max(0, min(screen.width - 1, raw_x))
-                    new_y = max(0, min(screen.height - 1, raw_y))
-                elif self._layout_grid and self._cursor_locked:
                     new_x = max(0, min(screen.width - 1, raw_x))
                     new_y = max(0, min(screen.height - 1, raw_y))
                 else:
@@ -897,10 +883,25 @@ class InputHost:
                 screen.enqueue(pack_input_event(EV_MOUSE_BTN, 2, int(wParam == WM_RBUTTONDOWN)))
                 return True
             if wParam in (WM_MBUTTONDOWN, WM_MBUTTONUP):
+                if self._try_trigger_hotkeys(
+                    "MOUSE3",
+                    wParam == WM_MBUTTONDOWN,
+                    dispatch_async=True,
+                    mods=self._get_live_mods(),
+                ):
+                    return True
                 screen.enqueue(pack_input_event(EV_MOUSE_BTN, 3, int(wParam == WM_MBUTTONDOWN)))
                 return True
             if wParam in (WM_XBUTTONDOWN, WM_XBUTTONUP):
                 xbtn = (info.mouseData >> 16) & 0xFFFF
+                btn_name = MOUSE_TRIGGER_NAMES.get(4 if xbtn == 1 else 5, "MOUSE4")
+                if self._try_trigger_hotkeys(
+                    btn_name,
+                    wParam == WM_XBUTTONDOWN,
+                    dispatch_async=True,
+                    mods=self._get_live_mods(),
+                ):
+                    return True
                 screen.enqueue(
                     pack_input_event(EV_MOUSE_BTN, 4 if xbtn == 1 else 5, int(wParam == WM_XBUTTONDOWN))
                 )
@@ -917,6 +918,15 @@ class InputHost:
             return False
 
         is_down = wParam in (WM_KEYDOWN, WM_SYSKEYDOWN)
+        is_repeat = False
+        if is_down:
+            if info.vkCode in self._held_keys:
+                is_repeat = True
+            else:
+                self._held_keys.add(info.vkCode)
+        else:
+            self._held_keys.discard(info.vkCode)
+
         mod_name = MOD_VKS.get(info.vkCode)
         if mod_name:
             if is_down:
@@ -926,7 +936,7 @@ class InputHost:
 
         with self._screens_lock:
             key_name = vk_to_key_name(info.vkCode)
-            if key_name and self._try_trigger_hotkeys(
+            if key_name and not is_repeat and self._try_trigger_hotkeys(
                 key_name,
                 is_down,
                 dispatch_async=True,
@@ -937,7 +947,7 @@ class InputHost:
             if self._active_idx == -1 or self._active_idx >= len(self._screens):
                 return False
 
-            if is_down and info.vkCode in (VK_PAUSE, VK_SCROLL):
+            if is_down and not self._cursor_locked and info.vkCode in (VK_PAUSE, VK_SCROLL):
                 self._screens[self._active_idx].enqueue(pack_input_event(EV_LEAVE))
                 self._switch_to_host(self._center_x, self._center_y)
                 return True
