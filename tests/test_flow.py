@@ -13,6 +13,7 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
+from flow import APP_VERSION
 from flow.audio_stream import AudioReceiver, apply_pcm_gain, pack_audio_header, unpack_audio_header
 from flow.clipboard_hub import ClipboardClient, ClipboardHost
 from flow.clipboard_win import ClipboardError, get_sequence_number, read_clipboard, set_files, set_text
@@ -57,12 +58,15 @@ from flow.protocol import (
     TYPE_IMAGE,
     TYPE_TEXT,
     VERSION,
+    decode_hello_identity,
+    encode_hello_identity,
     receive_message,
     send_files,
     send_hello,
     send_image,
     send_text,
 )
+from flow.service import FlowServiceManager
 
 
 def _free_port() -> int:
@@ -748,6 +752,34 @@ class TestHotkeys(unittest.TestCase):
         })
         s1.enqueue.assert_any_call(pack_input_event(EV_MOUSE_BTN, 2, 1))
         s1.enqueue.assert_any_call(pack_input_event(EV_MOUSE_BTN, 2, 0))
+
+
+class TestVersionCheck(unittest.TestCase):
+    def test_hello_identity_encode_decode_and_legacy(self) -> None:
+        packed = encode_hello_identity("PC-CLIENTE", APP_VERSION)
+        self.assertEqual(decode_hello_identity(packed), ("PC-CLIENTE", APP_VERSION))
+        # Legacy client without version suffix
+        self.assertEqual(decode_hello_identity("PC-ANTIGO"), ("PC-ANTIGO", ""))
+
+    def test_service_detects_mismatched_client_versions(self) -> None:
+        mgr = FlowServiceManager()
+        mgr._active_role = "host"
+        mgr._clip_host = mock.Mock()
+        mgr._clip_host.get_client_versions.return_value = {
+            "PC-OK": APP_VERSION,
+            "PC-OLD": "0.9.0",
+        }
+        mgr._input_host = mock.Mock()
+        mgr._input_host.get_client_versions.return_value = {
+            "PC-OK": APP_VERSION,
+            "PC-LEGACY": "desconhecida",
+        }
+
+        status = mgr.get_version_status()
+        self.assertEqual(status["host_version"], APP_VERSION)
+        self.assertIn("PC-OLD", status["mismatched_clients"])
+        self.assertIn("PC-LEGACY", status["mismatched_clients"])
+        self.assertNotIn("PC-OK", status["mismatched_clients"])
 
 
 if __name__ == "__main__":

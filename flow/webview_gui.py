@@ -14,6 +14,7 @@ import threading
 import tkinter as tk
 from typing import Optional
 
+from flow import APP_VERSION
 from flow.config import (
     FlowConfig,
     apply_autostart,
@@ -310,6 +311,9 @@ class _FlowWebAPI:
             pass
         self._config_window = win
 
+    def get_version_status(self) -> dict:
+        return self.service.get_version_status()
+
     def get_server_settings(self) -> dict:
         monitors = [
             {
@@ -320,7 +324,11 @@ class _FlowWebAPI:
             }
             for m in list_monitors()
         ]
-        # Combine known_clients and any names placed in the grid
+        ver_status = self.service.get_version_status()
+        host_version = ver_status.get("host_version", APP_VERSION)
+        client_versions = ver_status.get("client_versions", {})
+
+        # Combine known_clients, connected clients, and any names placed in the grid
         client_names: list[str] = []
         for name in self.cfg.known_clients:
             if name != self.cfg.pc_name and name not in client_names:
@@ -328,10 +336,14 @@ class _FlowWebAPI:
         for name in self.cfg.input_grid.values():
             if name != self.cfg.pc_name and name not in client_names:
                 client_names.append(name)
+        for name in client_versions.keys():
+            if name != self.cfg.pc_name and name not in client_names:
+                client_names.append(name)
 
         clients = []
         for name in client_names:
             pref = self.cfg.client_prefs.get(name, {})
+            ver = client_versions.get(name, "")
             clients.append(
                 {
                     "id": name,
@@ -339,10 +351,13 @@ class _FlowWebAPI:
                     "volume": int(pref.get("volume", 80)),
                     "muted": bool(pref.get("muted", False)),
                     "clipboardEnabled": bool(pref.get("clipboard_enabled", True)),
+                    "version": ver,
+                    "versionMismatch": bool(ver) and ver != host_version,
                 }
             )
         return {
             "host_id": self.cfg.pc_name,
+            "host_version": host_version,
             "monitors": monitors,
             "input_grid": dict(self.cfg.input_grid),
             "clients": clients,

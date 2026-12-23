@@ -835,6 +835,31 @@
       color: var(--step-color);
       transition: color 0.28s ease;
     }
+
+    .version-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 13px;
+      border-radius: 8px;
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      background: rgba(251, 191, 36, 0.12);
+      color: #fde68a;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .version-banner.show {
+      display: flex;
+    }
+
+    .version-banner-detail {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #fef3c7;
+      opacity: 0.9;
+    }
   </style>
 </head>
 <body>
@@ -869,6 +894,12 @@
         <button class="win-btn close-btn" title="Esconder na bandeja" aria-label="Esconder janela" onclick="hideWindow()">×</button>
       </div>
     </header>
+
+    <!-- Aviso de versão divergente entre Host e Clientes -->
+    <div id="version-banner" class="version-banner" role="alert">
+      <span>Atualize todos os clientes para a mesma versão do host</span>
+      <span id="version-banner-detail" class="version-banner-detail"></span>
+    </div>
 
     <!-- 2. BLOCO PRINCIPAL: HOST | Cliente -->
     <section class="main-box" aria-label="Modo de operação">
@@ -1309,6 +1340,32 @@
       setMode(data.role || 'host', false);
       setStatusUI(data.running ? 'running' : 'stopped');
     }
+
+    async function pollVersionStatus() {
+      const banner = document.getElementById('version-banner');
+      const detail = document.getElementById('version-banner-detail');
+      if (!api() || !api().get_version_status || !isRunning || currentMode !== 'host') {
+        banner.classList.remove('show');
+        return;
+      }
+      try {
+        const st = await api().get_version_status();
+        const mismatched = (st && st.mismatched_clients) || [];
+        if (mismatched.length > 0) {
+          const hostVer = st.host_version || '';
+          const parts = mismatched.map(n => {
+            const v = (st.client_versions && st.client_versions[n]) || 'desconhecida';
+            return `${n} (${v === 'desconhecida' ? v : 'v' + v})`;
+          });
+          detail.textContent = `Host v${hostVer} ≠ ${parts.join(', ')}`;
+          banner.classList.add('show');
+        } else {
+          banner.classList.remove('show');
+        }
+      } catch (_) {}
+    }
+
+    setInterval(pollVersionStatus, 2500);
 
     window.addEventListener('pywebviewready', hydrate);
   </script>

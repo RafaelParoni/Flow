@@ -26,6 +26,22 @@ class ProtocolError(Exception):
     """Raised when an incoming message is malformed or invalid."""
 
 
+def encode_hello_identity(hostname: str, app_version: str) -> str:
+    """Pack hostname and app version into a backwards-compatible hello string."""
+    clean_host = (hostname or "").replace("\t", " ").strip()
+    clean_ver = (app_version or "").replace("\t", "").strip()
+    return f"{clean_host}\t{clean_ver}" if clean_ver else clean_host
+
+
+def decode_hello_identity(raw: str) -> tuple[str, str]:
+    """Unpack (hostname, app_version) from a hello string ('' if legacy client)."""
+    text = str(raw or "")
+    if "\t" in text:
+        host, ver = text.split("\t", 1)
+        return host.strip(), ver.strip()
+    return text.strip(), ""
+
+
 def recv_exact(sock: socket.socket, n: int) -> bytes:
     """Receive exactly n bytes from a socket or raise ProtocolError on EOF."""
     buf = bytearray()

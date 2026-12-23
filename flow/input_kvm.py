@@ -18,6 +18,7 @@ import struct
 import threading
 from typing import Optional
 
+from flow import APP_VERSION
 from flow.hotkeys import (
     MOD_VKS,
     MOUSE_TRIGGER_NAMES,
@@ -35,7 +36,7 @@ from flow.input_injector import (
     enable_dpi_awareness,
     get_virtual_desktop,
 )
-from flow.protocol import ProtocolError, recv_exact
+from flow.protocol import ProtocolError, decode_hello_identity, encode_hello_identity, recv_exact
 
 enable_dpi_awareness()
 
@@ -253,12 +254,15 @@ def unpack_input_event(sock: socket.socket) -> tuple[int, int, int, int, int]:
 class _RemoteScreen:
     """Tela de um Cliente, posicionada à direita do Host (Cliente #1, #2, ...)."""
 
-    def __init__(self, sock: socket.socket, ip: str, hostname: str, width: int, height: int) -> None:
+    def __init__(
+        self, sock: socket.socket, ip: str, hostname: str, width: int, height: int, version: str = ""
+    ) -> None:
         self.sock = sock
         self.ip = ip
         self.hostname = hostname or ip
         self.width = width
         self.height = height
+        self.version = version
         self.send_queue: queue.SimpleQueue[Optional[bytes]] = queue.SimpleQueue()
         self.alive = True
         threading.Thread(target=self._writer_loop, daemon=True).start()
@@ -419,14 +423,23 @@ class InputHost:
             w, h, name = unpack_input_hello(conn)
             conn.settimeout(None)
 
-            screen = _RemoteScreen(conn, ip, name, w, h)
+            raw_name = name
+            hostname, version = decode_hello_identity(raw_name)
+            screen = _RemoteScreen(conn, ip, hostname, w, h, version=version)
             with self._screens_lock:
                 self._screens.append(screen)
                 idx = len(self._screens)
+            ver_tag = f" v{version}" if version else " (versão desconhecida)"
             print(
-                f"[INPUT] Tela Cliente #{idx} conectada: {screen.hostname} ({ip}) [{w}x{h}] "
+                f"[INPUT] Tela Cliente #{idx} conectada: {screen.hostname}{ver_tag} ({ip}) [{w}x{h}] "
                 "(mova o mouse para a borda direita para entrar)"
             )
+            if version != APP_VERSION:
+                print(
+                    f"[AVISO] {screen.hostname} está em versão diferente do Host "
+                    f"(cliente={version or 'desconhecida'}, host={APP_VERSION}). "
+                    "Atualize todos os clientes para a mesma versão do host."
+                )
             while not self._stop_event.is_set() and screen.alive:
                 if not conn.recv(64):
                     break
@@ -455,6 +468,11 @@ class InputHost:
         """Update configured hotkeys/actions in real time."""
         with self._screens_lock:
             self._hotkeys = list(hotkeys)
+
+    def get_client_versions(self) -> dict[str, str]:
+        """Return {hostname: version} for connected input clients."""
+        with self._screens_lock:
+            return {s.hostname: (s.version or "desconhecida") for s in self._screens}
 
     def _current_screen_name(self) -> str:
         if self._active_idx == -1 or self._active_idx >= len(self._screens):
@@ -1053,7 +1071,7 @@ class InputClient:
                 self._sock = sock
 
                 vd = self.injector.refresh_desktop()
-                sock.sendall(pack_input_hello(vd.width, vd.height, self.hostname))
+                sock.sendall(pack_input_hello(vd.width, vd.height, encode_hello_identity(self.hostname, APP_VERSION)))
                 print(
                     f"[INPUT] Conectado ao Host {self.host_ip}:{self.input_port} | "
                     f"área virtual {vd.width}x{vd.height} origem ({vd.x}, {vd.y}) | "

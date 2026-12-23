@@ -11,6 +11,7 @@ import time
 import uuid
 from typing import Optional
 
+from flow import APP_VERSION
 from flow.clipboard_win import (
     ClipboardError,
     get_sequence_number,
@@ -26,6 +27,8 @@ from flow.protocol import (
     TYPE_IMAGE,
     TYPE_TEXT,
     cleanup_old_transfers,
+    decode_hello_identity,
+    encode_hello_identity,
     receive_message,
     send_files,
     send_hello,
@@ -117,6 +120,7 @@ class _ClientConn:
     ip: str
     hostname: str
     sock: socket.socket
+    version: str = ""
     send_lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -202,6 +206,11 @@ class ClipboardHost(_ClipboardWatcherMixin):
         with self._clients_lock:
             return len(self._clients)
 
+    def get_client_versions(self) -> dict[str, str]:
+        """Return {hostname: version} for connected clipboard clients."""
+        with self._clients_lock:
+            return {c.hostname: (c.version or "desconhecida") for c in self._clients.values()}
+
     def _accept_loop(self) -> None:
         assert self._server_sock is not None
         while not self._stop_event.is_set():
@@ -230,15 +239,24 @@ class ClipboardHost(_ClipboardWatcherMixin):
 
                 if msg_type == TYPE_HELLO:
                     client_id = sender_id
-                    hostname = str(data) or ip
+                    hostname, version = decode_hello_identity(str(data))
+                    hostname = hostname or ip
                     with self._clients_lock:
                         self._clients[client_id] = _ClientConn(
                             client_id=client_id,
                             ip=ip,
                             hostname=hostname,
                             sock=conn,
+                            version=version,
                         )
-                    print(f"[REDE] Cliente conectado para Clipboard: {hostname} ({ip})")
+                    ver_tag = f" v{version}" if version else " (versão desconhecida)"
+                    print(f"[REDE] Cliente conectado para Clipboard: {hostname}{ver_tag} ({ip})")
+                    if version != APP_VERSION:
+                        print(
+                            f"[AVISO] {hostname} está em versão diferente do Host "
+                            f"(cliente={version or 'desconhecida'}, host={APP_VERSION}). "
+                            "Atualize todos os clientes para a mesma versão do host."
+                        )
                     continue
 
                 if client_id is None:
@@ -371,7 +389,7 @@ class ClipboardClient(_ClipboardWatcherMixin):
                 sock.settimeout(None)
                 with self._send_lock:
                     self._sock = sock
-                    send_hello(sock, self.node_id_bytes, self.hostname)
+                    send_hello(sock, self.node_id_bytes, encode_hello_identity(self.hostname, APP_VERSION))
                 print(f"[CLIPBOARD] Conectado ao Host {self.host_ip}:{self.tcp_port}")
 
                 while not self._stop_event.is_set():

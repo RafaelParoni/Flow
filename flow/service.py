@@ -7,6 +7,7 @@ import time
 import uuid
 from typing import Callable, Optional
 
+from flow import APP_VERSION
 from flow.audio_stream import AudioReceiver, AudioSender
 from flow.clipboard_hub import ClipboardClient, ClipboardHost
 from flow.config import FlowConfig
@@ -195,6 +196,32 @@ class FlowServiceManager:
             input_host = self._input_host
         if input_host is not None:
             input_host.set_hotkeys(hotkeys)
+
+    def get_version_status(self) -> dict:
+        """Return host version, connected client versions, and any mismatched clients."""
+        with self._lock:
+            clip_host = self._clip_host
+            input_host = self._input_host
+            role = self._active_role
+
+        versions: dict[str, str] = {}
+        if role == "host":
+            if clip_host is not None:
+                versions.update(clip_host.get_client_versions())
+            if input_host is not None:
+                for name, ver in input_host.get_client_versions().items():
+                    # Prefer explicit version over 'desconhecida'
+                    if name not in versions or versions[name] == "desconhecida":
+                        versions[name] = ver
+
+        mismatched = [
+            name for name, ver in versions.items() if ver != APP_VERSION
+        ]
+        return {
+            "host_version": APP_VERSION,
+            "client_versions": versions,
+            "mismatched_clients": mismatched,
+        }
 
     def restart(
         self,
