@@ -67,6 +67,7 @@ from flow.protocol import (
     send_text,
 )
 from flow.service import FlowServiceManager
+from flow.updater import is_newer_version, parse_version
 
 
 def _free_port() -> int:
@@ -780,6 +781,13 @@ class TestVersionCheck(unittest.TestCase):
         self.assertIn("PC-OLD", status["mismatched_clients"])
         self.assertIn("PC-LEGACY", status["mismatched_clients"])
         self.assertNotIn("PC-OK", status["mismatched_clients"])
+
+    def test_updater_version_comparison(self) -> None:
+        self.assertEqual(parse_version("v1.3.2"), (1, 3, 2))
+        self.assertTrue(is_newer_version("v1.4.0", "1.3.2"))
+        self.assertTrue(is_newer_version("v1.3.3", "1.3.2"))
+        self.assertFalse(is_newer_version("v1.3.2", "1.3.2"))
+        self.assertFalse(is_newer_version("v1.2.9", "1.3.2"))
 
 
 if __name__ == "__main__":

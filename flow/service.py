@@ -18,7 +18,7 @@ from flow.input_kvm import InputClient, InputHost
 class FlowServiceManager:
     """Starts, stops, and restarts Flow services according to FlowConfig."""
 
-    def __init__(self) -> None:
+    def __init__(self, on_state_change: Optional[Callable[[str], None]] = None) -> None:
         self._lock = threading.Lock()
         self._running = False
         self._active_role: Optional[str] = None
@@ -26,6 +26,15 @@ class FlowServiceManager:
         self._audio_recv: Optional[AudioReceiver] = None
         self._clip_host: Optional[ClipboardHost] = None
         self._input_host: Optional[InputHost] = None
+        self._on_state_change = on_state_change
+
+    def _emit_state(self, state: str) -> None:
+        cb = self._on_state_change
+        if cb is not None:
+            try:
+                cb(state)
+            except Exception:
+                pass
 
     @property
     def is_running(self) -> bool:
@@ -109,6 +118,9 @@ class FlowServiceManager:
                         layout_grid=cfg.input_grid,
                         host_name=cfg.pc_name,
                         hotkeys=cfg.hotkeys,
+                        on_cursor_lock_changed=lambda locked: self._emit_state(
+                            "locked" if locked else "normal"
+                        ),
                     )
                     input_host.start()
                     self._input_host = input_host
@@ -154,6 +166,7 @@ class FlowServiceManager:
             self._components = components
             self._active_role = cfg.role
             self._running = True
+        self._emit_state("normal")
 
     def stop(self) -> None:
         with self._lock:
@@ -175,6 +188,7 @@ class FlowServiceManager:
 
         if components:
             print("[FLOW] Serviços encerrados.")
+        self._emit_state("off")
 
     def set_client_audio(self, client_name: str, volume: int, muted: bool) -> None:
         """Apply live volume (0..100) and mute state to the running AudioReceiver."""

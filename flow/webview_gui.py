@@ -27,6 +27,7 @@ from flow.input_injector import list_monitors
 from flow.logger import FlowLogger, StdoutLogStream
 from flow.service import FlowServiceManager
 from flow.tray import SystemTrayIcon
+from flow.updater import UpdateInfo, check_for_update, download_and_apply_update, relaunch_app
 
 try:
     import webview  # type: ignore[import-not-found]
@@ -36,6 +37,8 @@ except ImportError:
 UI_HTML_PATH = Path(__file__).resolve().parent / "ui" / "index.html"
 CONFIG_HTML_PATH = Path(__file__).resolve().parent / "ui" / "config.html"
 SERVER_HTML_PATH = Path(__file__).resolve().parent / "ui" / "server_config.html"
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+FAVICON_PATH = PROJECT_ROOT / "favicon.ico"
 
 
 def is_webview_available() -> bool:
@@ -55,6 +58,7 @@ class _FlowWebAPI:
         self.tray = tray
         self._orig_stdout = sys.stdout
         self._orig_stderr = sys.stderr
+        self._pending_update: Optional[UpdateInfo] = None
 
     def set_window(self, window) -> None:
         self._window = window
@@ -314,6 +318,49 @@ class _FlowWebAPI:
     def get_version_status(self) -> dict:
         return self.service.get_version_status()
 
+    def check_update(self) -> dict:
+        info = check_for_update(APP_VERSION)
+        if info is None:
+            self._pending_update = None
+            return {"available": False, "current_version": APP_VERSION}
+        self._pending_update = info
+        return info.to_dict()
+
+    def install_update(self) -> dict:
+        info = self._pending_update
+        if info is None:
+            info = check_for_update(APP_VERSION)
+            if info is None:
+                return {"ok": False, "error": "Nenhuma atualização disponível."}
+
+        def _emit(msg: str, done: bool = False, ok: bool = True) -> None:
+            win = self._window
+            if win is None:
+                return
+            try:
+                win.evaluate_js(
+                    "window.onUpdateStatus && window.onUpdateStatus("
+                    f"{json.dumps(msg)}, {json.dumps(done)}, {json.dumps(ok)})"
+                )
+            except Exception:
+                pass
+
+        def _worker() -> None:
+            try:
+                download_and_apply_update(info.zip_url, on_progress=lambda m: _emit(m))
+                _emit("Atualização concluída! Reiniciando o Flow...", done=True, ok=True)
+                self.logger.log(f"Flow atualizado para v{info.version}. Reiniciando...", level="INFO")
+                self.service.stop()
+                self.tray.stop()
+                relaunch_app()
+                if self._window is not None:
+                    self._destroy_window_async(self._window)
+            except Exception as exc:
+                _emit(f"Erro ao atualizar: {exc}", done=True, ok=False)
+
+        threading.Thread(target=_worker, name="FlowUpdater", daemon=True).start()
+        return {"started": True}
+
     def get_server_settings(self) -> dict:
         monitors = [
             {
@@ -533,8 +580,6 @@ def run_webview_gui() -> int:
     logger = FlowLogger(log_level=cfg.log_level)
     sys.stdout = StdoutLogStream(logger, sys.stdout)  # type: ignore[assignment]
     sys.stderr = StdoutLogStream(logger, sys.stderr)  # type: ignore[assignment]
-    service = FlowServiceManager()
-
     api_holder: dict[str, Optional[_FlowWebAPI]] = {"api": None}
     tray = SystemTrayIcon(
         tooltip="Flow",
@@ -542,6 +587,7 @@ def run_webview_gui() -> int:
         on_exit=lambda: api_holder["api"].exit_app() if api_holder["api"] else None,
     )
     tray.start()
+    service = FlowServiceManager(on_state_change=tray.set_state)
 
     api = _FlowWebAPI(None, cfg, logger, service, tray)
     api_holder["api"] = api
@@ -560,7 +606,10 @@ def run_webview_gui() -> int:
     )
     api.set_window(window)
 
-    webview.start(debug=False)
+    start_kwargs = {"debug": False}
+    if FAVICON_PATH.exists():
+        start_kwargs["icon"] = str(FAVICON_PATH)
+    webview.start(**start_kwargs)
     tray.stop()
     service.stop()
     return 0

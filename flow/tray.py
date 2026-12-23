@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
+from pathlib import Path
 import threading
 from typing import Callable, Optional
 
@@ -20,13 +21,34 @@ WM_LBUTTONDBLCLK = 0x0203
 WM_RBUTTONUP = 0x0205
 
 NIM_ADD = 0x00000000
+NIM_MODIFY = 0x00000001
 NIM_DELETE = 0x00000002
 NIF_MESSAGE = 0x00000001
 NIF_ICON = 0x00000002
 NIF_TIP = 0x00000004
 
 IDI_APPLICATION = 32512
+IMAGE_ICON = 1
+LR_LOADFROMFILE = 0x00000010
+LR_DEFAULTSIZE = 0x00000040
 MF_STRING = 0x00000000
+
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+FAVICON_PATH = _PROJECT_ROOT / "favicon.ico"
+FAVICON_OFF_PATH = _PROJECT_ROOT / "faviconOff.ico"
+FAVICON_LOCK_PATH = _PROJECT_ROOT / "faviconCursorBlock.ico"
+
+STATE_ICONS = {
+    "normal": FAVICON_PATH,
+    "off": FAVICON_OFF_PATH,
+    "locked": FAVICON_LOCK_PATH,
+}
+
+STATE_TIPS = {
+    "normal": "Flow — Executando",
+    "off": "Flow — Parado",
+    "locked": "Flow — Cursor travado na tela",
+}
 TPM_RIGHTBUTTON = 0x0002
 TPM_RETURNCMD = 0x0100
 
@@ -111,6 +133,15 @@ user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
 user32.DispatchMessageW.restype = LRESULT
 user32.LoadIconW.argtypes = [wintypes.HINSTANCE, ctypes.c_void_p]
 user32.LoadIconW.restype = wintypes.HICON
+user32.LoadImageW.argtypes = [
+    wintypes.HINSTANCE,
+    wintypes.LPCWSTR,
+    wintypes.UINT,
+    ctypes.c_int,
+    ctypes.c_int,
+    wintypes.UINT,
+]
+user32.LoadImageW.restype = wintypes.HANDLE
 user32.CreatePopupMenu.argtypes = []
 user32.CreatePopupMenu.restype = wintypes.HMENU
 user32.DestroyMenu.argtypes = [wintypes.HMENU]
@@ -148,6 +179,40 @@ class SystemTrayIcon:
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._ready = threading.Event()
+        self._icons: dict[str, object] = {}
+        self._state = "off"
+        self._fallback_icon = None
+
+    def _load_icon(self, path: Path):
+        if path.exists():
+            h = user32.LoadImageW(
+                None,
+                str(path),
+                IMAGE_ICON,
+                0,
+                0,
+                LR_LOADFROMFILE | LR_DEFAULTSIZE,
+            )
+            if h:
+                return h
+        return None
+
+    def set_state(self, state: str, tooltip: Optional[str] = None) -> None:
+        """Update tray icon state: 'off', 'normal', or 'locked'."""
+        if state not in STATE_ICONS:
+            state = "normal"
+        self._state = state
+        if not self._hwnd:
+            return
+        hicon = self._icons.get(state) or self._icons.get("normal") or self._fallback_icon
+        nid = NOTIFYICONDATAW()
+        nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
+        nid.hWnd = self._hwnd
+        nid.uID = 1
+        nid.uFlags = NIF_ICON | NIF_TIP
+        nid.hIcon = hicon
+        nid.szTip = tooltip or STATE_TIPS.get(state, self.tooltip)
+        shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(nid))
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -167,7 +232,12 @@ class SystemTrayIcon:
     def _run(self) -> None:
         hinst = kernel32.GetModuleHandleW(None)
         class_name = f"FlowTrayWindow_{id(self)}"
-        hicon = user32.LoadIconW(None, ctypes.c_void_p(IDI_APPLICATION))
+        self._fallback_icon = user32.LoadIconW(None, ctypes.c_void_p(IDI_APPLICATION))
+        for key, path in STATE_ICONS.items():
+            icon = self._load_icon(path)
+            if icon:
+                self._icons[key] = icon
+        hicon = self._icons.get(self._state) or self._icons.get("normal") or self._fallback_icon
 
         nid = NOTIFYICONDATAW()
         nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
@@ -175,7 +245,7 @@ class SystemTrayIcon:
         nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
         nid.uCallbackMessage = WM_TRAYICON
         nid.hIcon = hicon
-        nid.szTip = self.tooltip
+        nid.szTip = STATE_TIPS.get(self._state, self.tooltip)
 
         def wnd_proc(hwnd: wintypes.HWND, msg: int, wParam: int, lParam: int) -> int:
             if msg == WM_TRAYICON:

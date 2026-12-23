@@ -16,7 +16,7 @@ import queue
 import socket
 import struct
 import threading
-from typing import Optional
+from typing import Callable, Optional
 
 from flow import APP_VERSION
 from flow.hotkeys import (
@@ -334,12 +334,14 @@ class InputHost:
         layout_grid: Optional[dict[str, str]] = None,
         host_name: Optional[str] = None,
         hotkeys: Optional[list[dict]] = None,
+        on_cursor_lock_changed: Optional[Callable[[bool], None]] = None,
     ) -> None:
         self.input_port = input_port
         self.relative_mouse = relative_mouse
         self._layout_grid: dict[str, str] = dict(layout_grid) if layout_grid else {}
         self._host_name: str = host_name or socket.gethostname()
         self._hotkeys: list[dict] = list(hotkeys) if hotkeys else []
+        self._on_cursor_lock_changed = on_cursor_lock_changed
         self._active_mods: set[str] = set()
         self._held_keys: set[int] = set()
         self._cursor_locked: bool = False
@@ -571,6 +573,7 @@ class InputHost:
     def _execute_hotkey_action(self, action: dict, origin_screen: Optional[str] = None) -> None:
         atype = action.get("type", "")
         log_msg: Optional[str] = None
+        lock_changed_to: Optional[bool] = None
 
         with self._screens_lock:
             cur_name = origin_screen or self._current_screen_name()
@@ -622,6 +625,7 @@ class InputHost:
                     self._cursor_locked = True
                 elif mode == "off":
                     self._cursor_locked = False
+                lock_changed_to = self._cursor_locked
                 log_msg = (
                     f"[ATALHO] Travar cursor na tela ({cur_name}): "
                     f"{'ON' if self._cursor_locked else 'OFF'}"
@@ -668,6 +672,12 @@ class InputHost:
                         sc.enqueue(pack_input_event(EV_KEY, main_vk, 0, 0, 0))
                     for vk in reversed(mod_vks):
                         sc.enqueue(pack_input_event(EV_KEY, vk, 0, 0, 0))
+
+        if lock_changed_to is not None and self._on_cursor_lock_changed is not None:
+            try:
+                self._on_cursor_lock_changed(lock_changed_to)
+            except Exception:
+                pass
 
         if log_msg:
             print(log_msg)
