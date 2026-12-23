@@ -643,6 +643,11 @@ def run_webview_gui() -> int:
     _set_windows_app_id("RafaelParoni.Flow")
 
     cfg = load_config()
+    if cfg.auto_start:
+        # Garante que o espelho em %PROGRAMDATA% e o FlowBootService estejam registrados
+        # assim que o Flow abrir com permissão de Administrador.
+        save_config(cfg)
+        apply_autostart(True)
     logger = FlowLogger(log_level=cfg.log_level)
     sys.stdout = StdoutLogStream(logger, sys.stdout)  # type: ignore[assignment]
     sys.stderr = StdoutLogStream(logger, sys.stderr)  # type: ignore[assignment]
