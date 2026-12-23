@@ -138,11 +138,14 @@ def apply_autostart(enabled: bool) -> bool:
 
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_REG_KEY, 0, winreg.KEY_SET_VALUE) as key:
             if enabled:
-                main_script = (Path(__file__).resolve().parent.parent / "main.py").resolve()
-                python_exe = Path(sys.executable)
-                pythonw = python_exe.with_name("pythonw.exe")
-                exe = pythonw if pythonw.exists() else python_exe
-                cmd = f'"{exe}" "{main_script}"'
+                if getattr(sys, "frozen", False):
+                    cmd = f'"{Path(sys.executable).resolve()}"'
+                else:
+                    main_script = (Path(__file__).resolve().parent.parent / "main.py").resolve()
+                    python_exe = Path(sys.executable)
+                    pythonw = python_exe.with_name("pythonw.exe")
+                    exe = pythonw if pythonw.exists() else python_exe
+                    cmd = f'"{exe}" "{main_script}"'
                 winreg.SetValueEx(key, RUN_REG_NAME, 0, winreg.REG_SZ, cmd)
             else:
                 try:
