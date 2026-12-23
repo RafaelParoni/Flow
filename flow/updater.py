@@ -202,8 +202,13 @@ def download_and_apply_exe_update(
     on_progress: Optional[Callable[[str], None]] = None,
 ) -> Path:
     """
-    Download a new .exe release asset and spawn a helper .bat script that waits
-    for the current executable to exit, replaces it, and relaunches the new .exe.
+    Download a .exe release asset and update the installed Flow app.
+
+    - If the asset is an Inno Setup installer (e.g. 'Flow-Setup-v1.4.6.exe'),
+      launch it silently with /CLOSEAPPLICATIONS so it updates Flow.exe AND
+      all _internal/ files and relaunches Flow automatically.
+    - Otherwise (raw standalone .exe), spawn a helper .bat that waits for exit,
+      replaces Flow.exe, and relaunches it.
     """
     if on_progress:
         on_progress(f"Baixando {exe_name}...")
@@ -219,9 +224,25 @@ def download_and_apply_exe_update(
             "User-Agent": f"Flow-Updater/{APP_VERSION}",
         },
     )
-    with urllib.request.urlopen(req, timeout=60.0) as resp:
+    with urllib.request.urlopen(req, timeout=120.0) as resp:
         with open(new_exe, "wb") as out:
             shutil.copyfileobj(resp, out)
+
+    is_installer = "setup" in exe_name.lower() or "installer" in exe_name.lower()
+    if is_installer:
+        if on_progress:
+            on_progress("Executando instalador da nova versão...")
+        bat_path = tmp_dir / "run_installer.bat"
+        bat_content = (
+            "@echo off\r\n"
+            "timeout /t 2 /nobreak >nul\r\n"
+            f'"{new_exe}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS\r\n'
+            f'if exist "{current_exe}" start "" "{current_exe}"\r\n'
+            f'rmdir /s /q "{tmp_dir}" >nul 2>&1\r\n'
+        )
+        bat_path.write_text(bat_content, encoding="utf-8")
+        subprocess.Popen(["cmd", "/c", str(bat_path)], creationflags=0x08000000)
+        return new_exe
 
     if on_progress:
         on_progress("Preparando substituição do executável...")
@@ -230,12 +251,16 @@ def download_and_apply_exe_update(
     bat_content = (
         "@echo off\r\n"
         "timeout /t 2 /nobreak >nul\r\n"
-        f':retry\r\n'
+        "set tries=0\r\n"
+        ":retry\r\n"
         f'copy /y "{new_exe}" "{current_exe}" >nul 2>&1\r\n'
         "if errorlevel 1 (\r\n"
+        "  set /a tries+=1\r\n"
+        "  if %tries% geq 15 goto done\r\n"
         "  timeout /t 1 /nobreak >nul\r\n"
         "  goto retry\r\n"
         ")\r\n"
+        ":done\r\n"
         f'start "" "{current_exe}"\r\n'
         f'rmdir /s /q "{tmp_dir}" >nul 2>&1\r\n'
     )
