@@ -447,8 +447,10 @@ def run_boot_service_loop() -> int:
         while True:
             cfg = load_shared_config()
             wanted = cfg.enable_inputs and cfg.role == "client" and bool(cfg.host_ip.strip())
-            desk = get_active_input_desktop_name() or "winlogon"
-            need_worker = wanted and desk != "default"
+            desk = get_active_input_desktop_name()
+            # Só sobe o worker SYSTEM quando realmente estiver no desktop seguro (Winlogon / screen-saver).
+            # Nunca assume 'winlogon' em caso de string vazia para não brigar com a GUI normal.
+            need_worker = wanted and desk in ("winlogon", "screen-saver")
 
             state = f"wanted={wanted} desk={desk}"
             if state != last_state:

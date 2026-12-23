@@ -649,9 +649,32 @@ class InputInjector:
     def wake(self) -> None:
         self._queue.put((_OP_WAKE, ()))
 
+    def _sync_input_desktop(self) -> None:
+        """Garante que a thread de injeção esteja anexada ao desktop ativo (Default/Winlogon/UAC)."""
+        try:
+            DESKTOP_SWITCHDESKTOP = 0x0100
+            DESKTOP_READOBJECTS = 0x0001
+            DESKTOP_WRITEOBJECTS = 0x0080
+            GENERIC_ALL = 0x10000000
+            hdesk = user32.OpenInputDesktop(
+                0,
+                False,
+                DESKTOP_READOBJECTS | DESKTOP_WRITEOBJECTS | DESKTOP_SWITCHDESKTOP,
+            )
+            if not hdesk:
+                hdesk = user32.OpenInputDesktop(0, False, GENERIC_ALL)
+            if hdesk:
+                try:
+                    user32.SetThreadDesktop(hdesk)
+                finally:
+                    user32.CloseDesktop(hdesk)
+        except Exception:
+            pass
+
     # ---------------- Thread de injeção ---------------- #
     def _run(self) -> None:
         kernel32.SetThreadPriority(kernel32.GetCurrentThread(), self._priority)
+        self._sync_input_desktop()
         running = True
         try:
             while running:
@@ -663,6 +686,9 @@ class InputInjector:
                 except queue.Empty:
                     self._keepalive()
                     continue
+
+                if first[0] == _OP_ENTER:
+                    self._sync_input_desktop()
 
                 batch = [first]
                 while len(batch) < self.MAX_BATCH:
