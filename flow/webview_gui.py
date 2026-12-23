@@ -293,11 +293,13 @@ class _FlowWebAPI:
             "monitors": monitors,
             "input_grid": dict(self.cfg.input_grid),
             "clients": clients,
+            "hotkeys": list(self.cfg.hotkeys),
         }
 
     def save_server_settings(self, payload: dict) -> dict:
         input_grid = payload.get("input_grid")
         clients = payload.get("clients")
+        hotkeys = payload.get("hotkeys")
         if isinstance(input_grid, dict):
             self.cfg.input_grid = {str(k): str(v) for k, v in input_grid.items()}
         if isinstance(clients, list):
@@ -321,8 +323,17 @@ class _FlowWebAPI:
             for cid, p in prefs.items():
                 self.service.set_client_audio(cid, p["volume"], p["muted"])
                 self.service.set_client_clipboard(cid, p["clipboard_enabled"])
+        if isinstance(hotkeys, list):
+            self.cfg.hotkeys = [hk for hk in hotkeys if isinstance(hk, dict)]
+            self.service.set_hotkeys(self.cfg.hotkeys)
         save_config(self.cfg)
-        self.logger.log("Configurações do servidor (Input/Áudio/Clipboard) salvas.", level="INFO")
+        self.logger.log("Configurações do servidor (Input/Atalhos/Áudio/Clipboard) salvas.", level="INFO")
+        return {"ok": True}
+
+    def set_hotkeys(self, hotkeys: list) -> dict:
+        if isinstance(hotkeys, list):
+            self.cfg.hotkeys = [hk for hk in hotkeys if isinstance(hk, dict)]
+            self.service.set_hotkeys(self.cfg.hotkeys)
         return {"ok": True}
 
     def set_client_audio(self, client_name: str, volume: int, muted: bool) -> dict:

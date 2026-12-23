@@ -18,9 +18,19 @@ import struct
 import threading
 from typing import Optional
 
+from flow.hotkeys import (
+    MOD_VKS,
+    MOUSE_TRIGGER_NAMES,
+    hotkey_matches_event,
+    key_name_to_vk,
+    parse_key_combo,
+    screen_allowed,
+    vk_to_key_name,
+)
 from flow.input_injector import (
     FLOW_INJECT_TAG,
     InputInjector,
+    SendInputBackend,
     enable_dpi_awareness,
     get_virtual_desktop,
 )
@@ -310,11 +320,17 @@ class InputHost:
         relative_mouse: bool = False,
         layout_grid: Optional[dict[str, str]] = None,
         host_name: Optional[str] = None,
+        hotkeys: Optional[list[dict]] = None,
     ) -> None:
         self.input_port = input_port
         self.relative_mouse = relative_mouse
         self._layout_grid: dict[str, str] = dict(layout_grid) if layout_grid else {}
         self._host_name: str = host_name or socket.gethostname()
+        self._hotkeys: list[dict] = list(hotkeys) if hotkeys else []
+        self._active_mods: set[str] = set()
+        self._cursor_locked: bool = False
+        self._last_client_name: Optional[str] = None
+        self._local_backend = SendInputBackend()
         self._stop_event = threading.Event()
         self._server_sock: Optional[socket.socket] = None
 
@@ -414,6 +430,146 @@ class InputHost:
                     conn.close()
                 except OSError:
                     pass
+
+    def set_hotkeys(self, hotkeys: list[dict]) -> None:
+        """Update configured hotkeys/actions in real time."""
+        with self._screens_lock:
+            self._hotkeys = list(hotkeys)
+
+    def _current_screen_name(self) -> str:
+        if self._active_idx == -1 or self._active_idx >= len(self._screens):
+            return self._host_name
+        return self._screens[self._active_idx].hostname
+
+    def _send_key_combo_to_target(self, target_name: str, combo: str, mode: str) -> None:
+        """Inject key_down / key_up / key_tap on Host or a connected Client."""
+        mods, main_key = parse_key_combo(combo)
+        vks: list[int] = []
+        for m in ("Ctrl", "Alt", "Shift", "Win"):
+            if m in mods:
+                mvk = key_name_to_vk(m)
+                if mvk is not None:
+                    vks.append(mvk)
+        if main_key:
+            kvk = key_name_to_vk(main_key)
+            if kvk is not None:
+                vks.append(kvk)
+        if not vks:
+            return
+
+        is_host = target_name.lower() == self._host_name.lower()
+        target_screen: Optional[_RemoteScreen] = None
+        if not is_host:
+            idx = self._find_screen_index_by_name(target_name)
+            if idx is None:
+                return
+            target_screen = self._screens[idx]
+
+        def emit_one(vk: int, down: bool) -> None:
+            if is_host:
+                self._local_backend.key(vk, 0, False, down)
+                self._local_backend.flush()
+            elif target_screen is not None:
+                target_screen.enqueue(pack_input_event(EV_KEY, vk, 0, 0, int(down)))
+
+        if mode == "key_down":
+            for vk in vks:
+                emit_one(vk, True)
+        elif mode == "key_up":
+            for vk in reversed(vks):
+                emit_one(vk, False)
+        else:  # key_tap
+            for vk in vks:
+                emit_one(vk, True)
+            for vk in reversed(vks):
+                emit_one(vk, False)
+
+    def _execute_hotkey_action(self, action: dict) -> None:
+        atype = action.get("type", "")
+        cur_name = self._current_screen_name()
+
+        if atype in ("key_down", "key_up", "key_tap"):
+            key_combo = str(action.get("key") or "").strip()
+            if not key_combo:
+                return
+            targets = action.get("target_screens") or []
+            if not targets:
+                targets = [cur_name]
+            for tname in targets:
+                self._send_key_combo_to_target(str(tname), key_combo, atype)
+            print(f"[ATALHO] {atype} '{key_combo}' -> {', '.join(str(t) for t in targets)}")
+            return
+
+        if atype == "switch_to_screen":
+            target = str(action.get("target_screen") or "").strip()
+            if not target:
+                return
+            if target.lower() == self._host_name.lower():
+                if self._active_idx != -1:
+                    self._screens[self._active_idx].enqueue(pack_input_event(EV_LEAVE))
+                self._switch_to_host(self._center_x, self._center_y)
+            else:
+                idx = self._find_screen_index_by_name(target)
+                if idx is not None:
+                    if self._active_idx != -1 and self._active_idx != idx:
+                        self._screens[self._active_idx].enqueue(pack_input_event(EV_LEAVE))
+                    sc = self._screens[idx]
+                    self._last_client_name = sc.hostname
+                    self._switch_to_client(idx, sc.width // 2, sc.height // 2)
+            return
+
+        if atype == "toggle_screen":
+            if self._active_idx == -1:
+                if not self._screens:
+                    return
+                idx = None
+                if self._last_client_name:
+                    idx = self._find_screen_index_by_name(self._last_client_name)
+                if idx is None:
+                    idx = 0
+                sc = self._screens[idx]
+                self._last_client_name = sc.hostname
+                self._switch_to_client(idx, sc.width // 2, sc.height // 2)
+            else:
+                self._last_client_name = self._screens[self._active_idx].hostname
+                self._screens[self._active_idx].enqueue(pack_input_event(EV_LEAVE))
+                self._switch_to_host(self._center_x, self._center_y)
+            return
+
+        if atype == "switch_direction":
+            direction = str(action.get("direction") or "left").lower()
+            self._grid_transition(cur_name, direction, 0.5, 0.5)
+            return
+
+        if atype == "lock_cursor":
+            mode = str(action.get("lock_mode") or "toggle").lower()
+            if mode == "toggle":
+                self._cursor_locked = not self._cursor_locked
+            elif mode == "on":
+                self._cursor_locked = True
+            elif mode == "off":
+                self._cursor_locked = False
+            print(f"[ATALHO] Travar cursor na tela: {'ON' if self._cursor_locked else 'OFF'}")
+
+    def _try_trigger_hotkeys(self, event_key: str, is_down: bool) -> bool:
+        if not self._hotkeys:
+            return False
+        phase = "press" if is_down else "release"
+        cur_name = self._current_screen_name()
+        matched = False
+        for hk in self._hotkeys:
+            trigger = str(hk.get("trigger") or "").strip()
+            if not trigger:
+                continue
+            if not screen_allowed(hk.get("only_when_on"), cur_name):
+                continue
+            if not hotkey_matches_event(trigger, self._active_mods, event_key):
+                continue
+            for action in hk.get("actions") or []:
+                if str(action.get("trigger_on") or "press") == phase:
+                    self._execute_hotkey_action(action)
+                    matched = True
+        return matched
 
     def _switch_to_host(self, entry_x: int, entry_y: int) -> None:
         self._active_idx = -1
@@ -524,6 +680,16 @@ class InputHost:
 
             if self._active_idx == -1:
                 if wParam != WM_MOUSEMOVE:
+                    if wParam in (WM_MBUTTONDOWN, WM_MBUTTONUP):
+                        self._try_trigger_hotkeys("MOUSE3", wParam == WM_MBUTTONDOWN)
+                    elif wParam in (WM_XBUTTONDOWN, WM_XBUTTONUP):
+                        xbtn = (info.mouseData >> 16) & 0xFFFF
+                        self._try_trigger_hotkeys(
+                            MOUSE_TRIGGER_NAMES.get(4 if xbtn == 1 else 5, "MOUSE4"),
+                            wParam == WM_XBUTTONDOWN,
+                        )
+                    return False
+                if self._cursor_locked:
                     return False
                 if self._layout_grid:
                     rx = (info.pt.x - self._host_x) / max(1, self._host_w)
@@ -561,7 +727,7 @@ class InputHost:
                 rx = max(0.0, min(1.0, raw_x / max(1, screen.width)))
                 ry = max(0.0, min(1.0, raw_y / max(1, screen.height)))
 
-                if self._layout_grid:
+                if self._layout_grid and not self._cursor_locked:
                     if raw_x < 0 and self._grid_transition(screen.hostname, "left", rx, ry):
                         return True
                     if raw_x >= screen.width and self._grid_transition(screen.hostname, "right", rx, ry):
@@ -570,6 +736,9 @@ class InputHost:
                         return True
                     if raw_y >= screen.height and self._grid_transition(screen.hostname, "down", rx, ry):
                         return True
+                    new_x = max(0, min(screen.width - 1, raw_x))
+                    new_y = max(0, min(screen.height - 1, raw_y))
+                elif self._layout_grid and self._cursor_locked:
                     new_x = max(0, min(screen.width - 1, raw_x))
                     new_y = max(0, min(screen.height - 1, raw_y))
                 else:
@@ -634,19 +803,34 @@ class InputHost:
             return True
 
     def _handle_key_event(self, wParam: int, info: KBDLLHOOKSTRUCT) -> bool:
+        # Ignore our own injected keys to prevent hotkey loops
+        if (info.flags & 0x10) and info.dwExtraInfo == FLOW_INJECT_TAG:
+            return False
+
+        is_down = wParam in (WM_KEYDOWN, WM_SYSKEYDOWN)
+        mod_name = MOD_VKS.get(info.vkCode)
+        if mod_name:
+            if is_down:
+                self._active_mods.add(mod_name)
+            else:
+                self._active_mods.discard(mod_name)
+
         with self._screens_lock:
+            key_name = vk_to_key_name(info.vkCode)
+            if key_name and self._try_trigger_hotkeys(key_name, is_down):
+                return True
+
             if self._active_idx == -1 or self._active_idx >= len(self._screens):
                 return False
 
-            if wParam in (WM_KEYDOWN, WM_SYSKEYDOWN) and info.vkCode in (VK_PAUSE, VK_SCROLL):
+            if is_down and info.vkCode in (VK_PAUSE, VK_SCROLL):
                 self._screens[self._active_idx].enqueue(pack_input_event(EV_LEAVE))
                 self._switch_to_host(self._center_x, self._center_y)
                 return True
 
-            is_down = int(wParam in (WM_KEYDOWN, WM_SYSKEYDOWN))
             is_ext = int(bool(info.flags & LLKHF_EXTENDED))
             self._screens[self._active_idx].enqueue(
-                pack_input_event(EV_KEY, info.vkCode, info.scanCode, is_ext, is_down)
+                pack_input_event(EV_KEY, info.vkCode, info.scanCode, is_ext, int(is_down))
             )
             return True
 

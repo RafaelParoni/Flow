@@ -553,6 +553,239 @@
     }
 
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ---- Hotkeys / Atalhos ---- */
+    .hk-layout {
+      display: grid;
+      grid-template-columns: 235px 1fr;
+      gap: 12px;
+      align-items: stretch;
+      min-height: 360px;
+    }
+
+    .hk-col {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 0;
+    }
+
+    .hk-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow-y: auto;
+      flex: 1;
+      max-height: 310px;
+    }
+
+    .hk-item {
+      background: rgba(6, 12, 24, 0.5);
+      border: 1px solid var(--border-soft);
+      border-radius: 7px;
+      padding: 8px 10px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+
+    .hk-item:hover { border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.06); }
+    .hk-item.active { border-color: var(--accent); background: rgba(14, 165, 233, 0.16); }
+
+    .hk-item-key {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent-hover);
+    }
+
+    .hk-item-meta { font-size: 11px; color: var(--text-muted); }
+
+    .hk-capture-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .hk-capture-input {
+      flex: 1;
+      min-width: 140px;
+      height: 34px;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      background: var(--surface-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-ctrl);
+      padding: 0 11px;
+      text-align: center;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .hk-capture-input.capturing {
+      border-color: var(--accent);
+      background: rgba(14, 165, 233, 0.16);
+      box-shadow: 0 0 0 3px var(--accent-dim);
+      color: var(--accent-hover);
+    }
+
+    .hk-screen-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .hk-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: rgba(6, 12, 24, 0.45);
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .hk-chip input { accent-color: var(--accent-strong); cursor: pointer; }
+    .hk-chip.selected { border-color: var(--border-accent); background: var(--accent-dim); color: var(--host-text); }
+
+    .action-row {
+      background: rgba(6, 12, 24, 0.46);
+      border: 1px solid var(--border-soft);
+      border-radius: 7px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .action-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .action-row-title { font-size: 12px; font-weight: 600; color: var(--text-primary); }
+    .action-row-sub { font-size: 11px; color: var(--text-muted); }
+
+    /* ---- Action Editor Modal ---- */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 8, 16, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 60;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      width: 100%;
+      max-width: 470px;
+      background: linear-gradient(155deg, #0c1627 0%, #102036 100%);
+      border: 1px solid var(--border-accent);
+      border-radius: 11px;
+      padding: 16px 18px;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 92vh;
+      overflow-y: auto;
+    }
+
+    .modal-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+      border-bottom: 1px solid var(--border-soft);
+      padding-bottom: 8px;
+    }
+
+    .radio-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12.5px;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    .radio-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+
+    .radio-row input[type="radio"],
+    .modal-check input[type="checkbox"] {
+      accent-color: var(--accent-strong);
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+    }
+
+    .modal-group {
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: rgba(6, 12, 24, 0.3);
+    }
+
+    .modal-group-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .modal-screens-box {
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: var(--surface-input);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 105px;
+      overflow-y: auto;
+    }
+
+    .modal-screens-box.disabled { opacity: 0.45; pointer-events: none; }
+
+    .modal-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-primary);
+      cursor: pointer;
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border-soft);
+    }
   </style>
 </head>
 <body>
@@ -579,7 +812,10 @@
 
       <nav class="tab-bar" role="tablist" aria-label="Configurações do servidor">
         <button class="tab-btn active" role="tab" aria-selected="true" data-tab="input" onclick="switchTab('input')">
-          Input (Mouse e Teclado)
+          Input (Telas)
+        </button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="hotkeys" onclick="switchTab('hotkeys')">
+          Atalhos
         </button>
         <button class="tab-btn" role="tab" aria-selected="false" data-tab="audio" onclick="switchTab('audio')">
           Audio
@@ -623,6 +859,63 @@
             <h2 class="card-title">Posição das telas (3×6)</h2>
             <div id="screen-grid" class="screen-grid" aria-label="Grade de posição das telas 3 por 6"></div>
             <p class="grid-hint">Clique em uma célula vazia para posicionar • Arraste para mover/trocar • Botão direito limpa</p>
+          </div>
+        </section>
+
+        <section id="pane-hotkeys" class="tab-pane" role="tabpanel">
+          <div class="hk-layout">
+            <div class="hk-col">
+              <div class="card-header-row">
+                <h2 class="card-title">Atalhos (Hotkeys)</h2>
+                <div class="controls-row" style="gap: 6px;">
+                  <button type="button" class="btn btn-sm" onclick="addHotkey()">+ Novo</button>
+                  <button type="button" class="btn btn-sm btn-danger" onclick="removeSelectedHotkey()">Remover</button>
+                </div>
+              </div>
+              <div id="hk-list" class="hk-list"></div>
+            </div>
+
+            <div class="hk-col" id="hk-editor-col">
+              <div id="hk-editor-empty" class="empty-msg" style="margin: auto 0;">
+                Crie ou selecione um atalho à esquerda para configurar a tecla e suas ações.
+              </div>
+              <div id="hk-editor-body" style="display: none; flex-direction: column; gap: 11px; flex: 1;">
+                <div class="card" style="padding: 10px 12px; gap: 8px;">
+                  <h3 class="card-title">Tecla de gatilho (até F22 ou mouse)</h3>
+                  <div class="hk-capture-row">
+                    <input
+                      id="hk-trigger-input"
+                      type="text"
+                      readonly
+                      class="hk-capture-input"
+                      placeholder="Clique e aperte uma tecla..."
+                      onclick="startCapture('trigger')"
+                      onmousedown="handleMouseCapture(event, 'trigger')"
+                    />
+                    <div class="select-wrap" style="min-width: 110px;">
+                      <select id="hk-trigger-quick" class="select-input" style="height: 34px;" onchange="applyQuickTrigger(this.value)">
+                        <option value="">Rápido...</option>
+                      </select>
+                      <span class="select-arrow" aria-hidden="true"></span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="card" style="padding: 10px 12px; gap: 7px;">
+                  <h3 class="card-title">Funciona somente quando estiver em</h3>
+                  <p class="card-desc" style="font-size: 11.5px;">Nenhuma marcada = funciona em qualquer tela (Host ou Clientes).</p>
+                  <div id="hk-when-on-chips" class="hk-screen-chips"></div>
+                </div>
+
+                <div class="card" style="padding: 10px 12px; gap: 8px; flex: 1;">
+                  <div class="card-header-row">
+                    <h3 class="card-title">Ações do atalho</h3>
+                    <button type="button" class="btn btn-sm" onclick="openActionModal(-1)">+ Nova ação</button>
+                  </div>
+                  <div id="hk-actions-list" style="display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 165px;"></div>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -670,6 +963,90 @@
     </div>
   </div>
 
+  <div id="action-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="action-modal-title">
+    <div class="modal-card">
+      <div id="action-modal-title" class="modal-title">Escolha a ação a ser executada</div>
+
+      <div class="modal-group">
+        <div class="radio-row"><label><input type="radio" name="act-type" value="key_down" onchange="updateActionModalState()" /> Pressione a tecla de atalho</label></div>
+        <div class="radio-row"><label><input type="radio" name="act-type" value="key_up" onchange="updateActionModalState()" /> Solte a tecla de atalho</label></div>
+        <div class="radio-row"><label><input type="radio" name="act-type" value="key_tap" onchange="updateActionModalState()" /> Pressione e solte a tecla de atalho</label></div>
+
+        <div class="hk-capture-row" id="act-key-row">
+          <input
+            id="act-key-input"
+            type="text"
+            readonly
+            class="hk-capture-input"
+            placeholder="keystroke()"
+            onclick="startCapture('action')"
+          />
+          <div class="select-wrap" style="min-width: 110px;">
+            <select id="act-key-quick" class="select-input" style="height: 34px;" onchange="applyQuickActionKey(this.value)">
+              <option value="">F13–F22...</option>
+            </select>
+            <span class="select-arrow" aria-hidden="true"></span>
+          </div>
+        </div>
+
+        <label class="modal-check" id="act-only-targets-wrap">
+          <input type="checkbox" id="act-only-targets" onchange="updateActionModalState()" />
+          somente nessas telas
+        </label>
+        <div id="act-target-screens" class="modal-screens-box disabled"></div>
+      </div>
+
+      <div class="modal-group">
+        <div class="radio-row">
+          <label><input type="radio" name="act-type" value="switch_to_screen" onchange="updateActionModalState()" /> Mude para tela</label>
+          <div class="select-wrap" style="min-width: 165px;">
+            <select id="act-switch-screen" class="select-input" style="height: 30px;"></select>
+            <span class="select-arrow" aria-hidden="true"></span>
+          </div>
+        </div>
+        <div class="radio-row">
+          <label><input type="radio" name="act-type" value="toggle_screen" onchange="updateActionModalState()" /> Toggle screen</label>
+        </div>
+        <div class="radio-row">
+          <label><input type="radio" name="act-type" value="switch_direction" onchange="updateActionModalState()" /> Mude de direção</label>
+          <div class="select-wrap" style="min-width: 135px;">
+            <select id="act-direction" class="select-input" style="height: 30px;">
+              <option value="left">esquerda</option>
+              <option value="right">direita</option>
+              <option value="up">cima</option>
+              <option value="down">baixo</option>
+            </select>
+            <span class="select-arrow" aria-hidden="true"></span>
+          </div>
+        </div>
+        <div class="radio-row">
+          <label><input type="radio" name="act-type" value="lock_cursor" onchange="updateActionModalState()" /> Travar cursor na tela</label>
+          <div class="select-wrap" style="min-width: 135px;">
+            <select id="act-lock-mode" class="select-input" style="height: 30px;">
+              <option value="toggle">alternar</option>
+              <option value="on">ativar</option>
+              <option value="off">desativar</option>
+            </select>
+            <span class="select-arrow" aria-hidden="true"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-group">
+        <div class="modal-group-title">Essa ação é executada quando</div>
+        <div class="controls-row" style="gap: 18px;">
+          <label class="modal-check"><input type="radio" name="act-trigger-on" value="press" checked /> a tecla de atalho é pressionada</label>
+          <label class="modal-check"><input type="radio" name="act-trigger-on" value="release" /> a tecla de atalho é solta</label>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-ghost" style="padding: 7px 16px;" onclick="closeActionModal()">Cancel</button>
+        <button type="button" class="btn-primary" style="padding: 7px 26px;" onclick="confirmActionModal()">OK</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
@@ -681,8 +1058,15 @@
     let hostMonitorCount = 1;
     let clients = [];
     let grid = Array(TOTAL_CELLS).fill(null);
+    let hotkeys = [];
+    let selectedHotkeyIdx = -1;
+    let editingActionIdx = -1;
+    let captureTarget = null; // 'trigger' | 'action' | null
     let draggedIndex = null;
     let toastTimer = null;
+
+    const QUICK_F_KEYS = Array.from({ length: 22 }, (_, i) => `F${i + 1}`);
+    const EXTRA_TRIGGERS = ['MOUSE3', 'MOUSE4', 'MOUSE5', ...QUICK_F_KEYS];
 
     function api() {
       return window.pywebview && window.pywebview.api ? window.pywebview.api : null;
@@ -844,7 +1228,7 @@
       const container = document.getElementById('audio-client-list');
       container.innerHTML = '';
       if (clients.length === 0) {
-        container.innerHTML = `<div class="empty-msg">Nenhum cliente cadastrado. Adicione um cliente na aba "Input (Mouse e Teclado)".</div>`;
+        container.innerHTML = `<div class="empty-msg">Nenhum cliente cadastrado. Adicione um cliente na aba "Input (Telas)".</div>`;
         return;
       }
       clients.forEach((client, idx) => {
@@ -930,7 +1314,7 @@
       const container = document.getElementById('clipboard-client-list');
       container.innerHTML = '';
       if (clients.length === 0) {
-        container.innerHTML = `<div class="empty-msg">Nenhum cliente cadastrado. Adicione um cliente na aba "Input (Mouse e Teclado)".</div>`;
+        container.innerHTML = `<div class="empty-msg">Nenhum cliente cadastrado. Adicione um cliente na aba "Input (Telas)".</div>`;
         return;
       }
       clients.forEach((client, idx) => {
@@ -979,6 +1363,347 @@
       showToast(enabled ? 'Sincronização ativada para todos' : 'Sincronização desativada para todos');
     }
 
+    function pushHotkeys() {
+      if (api()) api().set_hotkeys(hotkeys);
+    }
+
+    function initQuickKeySelects() {
+      const trigSel = document.getElementById('hk-trigger-quick');
+      if (trigSel && trigSel.options.length === 1) {
+        EXTRA_TRIGGERS.forEach(k => {
+          const opt = document.createElement('option');
+          opt.value = k;
+          opt.textContent = k;
+          trigSel.appendChild(opt);
+        });
+      }
+      const actSel = document.getElementById('act-key-quick');
+      if (actSel && actSel.options.length === 1) {
+        QUICK_F_KEYS.forEach(k => {
+          const opt = document.createElement('option');
+          opt.value = k;
+          opt.textContent = k;
+          actSel.appendChild(opt);
+        });
+      }
+    }
+
+    function addHotkey() {
+      const id = `hk_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+      hotkeys.push({ id, trigger: 'Ctrl+Alt+F1', only_when_on: [], actions: [] });
+      selectedHotkeyIdx = hotkeys.length - 1;
+      pushHotkeys();
+      renderHotkeys();
+      showToast('Novo atalho criado');
+    }
+
+    function removeSelectedHotkey() {
+      if (selectedHotkeyIdx < 0 || selectedHotkeyIdx >= hotkeys.length) return;
+      hotkeys.splice(selectedHotkeyIdx, 1);
+      selectedHotkeyIdx = hotkeys.length ? Math.min(selectedHotkeyIdx, hotkeys.length - 1) : -1;
+      pushHotkeys();
+      renderHotkeys();
+      showToast('Atalho removido');
+    }
+
+    function selectHotkey(idx) {
+      stopCapture();
+      selectedHotkeyIdx = idx;
+      renderHotkeys();
+    }
+
+    function applyQuickTrigger(val) {
+      if (!val || selectedHotkeyIdx < 0) return;
+      hotkeys[selectedHotkeyIdx].trigger = val;
+      document.getElementById('hk-trigger-quick').value = '';
+      pushHotkeys();
+      renderHotkeys();
+    }
+
+    function applyQuickActionKey(val) {
+      if (!val) return;
+      document.getElementById('act-key-input').value = val;
+      document.getElementById('act-key-quick').value = '';
+    }
+
+    function formatActionSummary(act) {
+      const t = act.type;
+      const where = (act.target_screens && act.target_screens.length)
+        ? ` em: ${act.target_screens.join(', ')}`
+        : ' (tela atual)';
+      if (t === 'key_down') return `Pressionar ${act.key || '—'}${where}`;
+      if (t === 'key_up') return `Soltar ${act.key || '—'}${where}`;
+      if (t === 'key_tap') return `Pressionar e soltar ${act.key || '—'}${where}`;
+      if (t === 'switch_to_screen') return `Mudar para tela ${act.target_screen || '—'}`;
+      if (t === 'toggle_screen') return 'Alternar tela (Toggle screen)';
+      if (t === 'switch_direction') {
+        const dirMap = { left: 'esquerda', right: 'direita', up: 'cima', down: 'baixo' };
+        return `Mudar de direção: ${dirMap[act.direction] || act.direction}`;
+      }
+      if (t === 'lock_cursor') {
+        const modeMap = { toggle: 'alternar', on: 'ativar', off: 'desativar' };
+        return `Travar cursor na tela (${modeMap[act.lock_mode] || act.lock_mode})`;
+      }
+      return t;
+    }
+
+    function renderHotkeys() {
+      initQuickKeySelects();
+      const listEl = document.getElementById('hk-list');
+      const emptyEl = document.getElementById('hk-editor-empty');
+      const bodyEl = document.getElementById('hk-editor-body');
+      listEl.innerHTML = '';
+
+      if (hotkeys.length === 0) {
+        listEl.innerHTML = `<div class="empty-msg" style="padding: 14px 8px;">Nenhum atalho configurado.</div>`;
+        selectedHotkeyIdx = -1;
+      } else if (selectedHotkeyIdx < 0 || selectedHotkeyIdx >= hotkeys.length) {
+        selectedHotkeyIdx = 0;
+      }
+
+      hotkeys.forEach((hk, idx) => {
+        const item = document.createElement('div');
+        item.className = `hk-item ${idx === selectedHotkeyIdx ? 'active' : ''}`;
+        const scope = (hk.only_when_on && hk.only_when_on.length)
+          ? hk.only_when_on.join(', ')
+          : 'Qualquer tela';
+        const actCount = (hk.actions || []).length;
+        item.innerHTML = `
+          <div class="hk-item-key">${hk.trigger || '(sem tecla)'}</div>
+          <div class="hk-item-meta">${scope} • ${actCount} ação(ões)</div>
+        `;
+        item.onclick = () => selectHotkey(idx);
+        listEl.appendChild(item);
+      });
+
+      if (selectedHotkeyIdx < 0) {
+        emptyEl.style.display = 'block';
+        bodyEl.style.display = 'none';
+        return;
+      }
+
+      emptyEl.style.display = 'none';
+      bodyEl.style.display = 'flex';
+      const hk = hotkeys[selectedHotkeyIdx];
+      document.getElementById('hk-trigger-input').value = hk.trigger || '';
+
+      const chipsEl = document.getElementById('hk-when-on-chips');
+      chipsEl.innerHTML = '';
+      const whenList = hk.only_when_on || [];
+      getAllScreens().forEach(name => {
+        const label = document.createElement('label');
+        const checked = whenList.includes(name);
+        label.className = `hk-chip ${checked ? 'selected' : ''}`;
+        label.innerHTML = `<input type="checkbox" ${checked ? 'checked' : ''} /> <span>${name}</span>`;
+        label.querySelector('input').onchange = e => {
+          hk.only_when_on = hk.only_when_on || [];
+          if (e.target.checked) {
+            if (!hk.only_when_on.includes(name)) hk.only_when_on.push(name);
+          } else {
+            hk.only_when_on = hk.only_when_on.filter(s => s !== name);
+          }
+          pushHotkeys();
+          renderHotkeys();
+        };
+        chipsEl.appendChild(label);
+      });
+
+      const actionsEl = document.getElementById('hk-actions-list');
+      actionsEl.innerHTML = '';
+      const actions = hk.actions || [];
+      if (actions.length === 0) {
+        actionsEl.innerHTML = `<div class="empty-msg" style="padding: 12px;">Sem ações. Clique em "+ Nova ação".</div>`;
+      } else {
+        actions.forEach((act, aIdx) => {
+          const row = document.createElement('div');
+          row.className = 'action-row';
+          const phase = act.trigger_on === 'release' ? 'ao soltar' : 'ao pressionar';
+          row.innerHTML = `
+            <div class="action-row-main">
+              <div class="action-row-title">${formatActionSummary(act)}</div>
+              <div class="action-row-sub">Executa ${phase}</div>
+            </div>
+            <div class="controls-row" style="gap: 5px; flex-wrap: nowrap;">
+              <button type="button" class="btn btn-sm" onclick="openActionModal(${aIdx})">Editar</button>
+              <button type="button" class="btn btn-sm btn-danger" onclick="removeHotkeyAction(${aIdx})">×</button>
+            </div>
+          `;
+          actionsEl.appendChild(row);
+        });
+      }
+    }
+
+    function removeHotkeyAction(aIdx) {
+      if (selectedHotkeyIdx < 0) return;
+      hotkeys[selectedHotkeyIdx].actions.splice(aIdx, 1);
+      pushHotkeys();
+      renderHotkeys();
+    }
+
+    function startCapture(target) {
+      stopCapture();
+      captureTarget = target;
+      const el = document.getElementById(target === 'trigger' ? 'hk-trigger-input' : 'act-key-input');
+      el.classList.add('capturing');
+      el.value = 'Aperte uma tecla...';
+    }
+
+    function stopCapture() {
+      captureTarget = null;
+      document.getElementById('hk-trigger-input')?.classList.remove('capturing');
+      document.getElementById('act-key-input')?.classList.remove('capturing');
+    }
+
+    function normalizeCapturedKey(e) {
+      const code = e.code || '';
+      const key = e.key || '';
+      if (/^F([1-9]|1\d|2[0-4])$/i.test(key)) return key.toUpperCase();
+      if (/^Key([A-Z])$/.test(code)) return code.slice(3);
+      if (/^Digit(\d)$/.test(code)) return code.slice(5);
+      const map = {
+        Space: 'SPACE', Enter: 'ENTER', Tab: 'TAB', Backspace: 'BACKSPACE',
+        Delete: 'DELETE', Insert: 'INSERT', Home: 'HOME', End: 'END',
+        PageUp: 'PAGEUP', PageDown: 'PAGEDOWN', Escape: 'ESC',
+        ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', ArrowUp: 'UP', ArrowDown: 'DOWN',
+        CapsLock: 'CAPSLOCK', NumLock: 'NUMLOCK', ScrollLock: 'SCROLLLOCK', Pause: 'PAUSE',
+      };
+      if (map[code]) return map[code];
+      if (key.length === 1) return key.toUpperCase();
+      return null;
+    }
+
+    function formatCapturedCombo(e) {
+      const main = normalizeCapturedKey(e);
+      if (!main) return null;
+      const parts = [];
+      if (e.ctrlKey) parts.push('Ctrl');
+      if (e.altKey) parts.push('Alt');
+      if (e.shiftKey) parts.push('Shift');
+      if (e.metaKey) parts.push('Win');
+      parts.push(main);
+      return parts.join('+');
+    }
+
+    function handleMouseCapture(e, target) {
+      if (captureTarget !== target) return;
+      const mouseMap = { 1: 'MOUSE3', 3: 'MOUSE4', 4: 'MOUSE5' };
+      const btnName = mouseMap[e.button];
+      if (!btnName) return;
+      e.preventDefault();
+      const parts = [];
+      if (e.ctrlKey) parts.push('Ctrl');
+      if (e.altKey) parts.push('Alt');
+      if (e.shiftKey) parts.push('Shift');
+      if (e.metaKey) parts.push('Win');
+      parts.push(btnName);
+      const combo = parts.join('+');
+      stopCapture();
+      if (target === 'trigger' && selectedHotkeyIdx >= 0) {
+        hotkeys[selectedHotkeyIdx].trigger = combo;
+        pushHotkeys();
+        renderHotkeys();
+      }
+    }
+
+    function openActionModal(actionIdx) {
+      if (selectedHotkeyIdx < 0) return;
+      initQuickKeySelects();
+      editingActionIdx = actionIdx;
+      const existing = actionIdx >= 0 ? hotkeys[selectedHotkeyIdx].actions[actionIdx] : {
+        type: 'key_tap',
+        key: 'F13',
+        target_screens: [],
+        target_screen: clients[0]?.id || HOST_ID,
+        direction: 'left',
+        lock_mode: 'toggle',
+        trigger_on: 'press',
+      };
+
+      const switchSel = document.getElementById('act-switch-screen');
+      switchSel.innerHTML = '';
+      getAllScreens().forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        switchSel.appendChild(opt);
+      });
+      switchSel.value = existing.target_screen || getAllScreens()[0] || HOST_ID;
+
+      const box = document.getElementById('act-target-screens');
+      box.innerHTML = '';
+      const targetList = existing.target_screens || [];
+      getAllScreens().forEach(name => {
+        const lbl = document.createElement('label');
+        lbl.className = 'modal-check';
+        lbl.innerHTML = `<input type="checkbox" value="${name}" ${targetList.includes(name) ? 'checked' : ''} /> <span>${name}</span>`;
+        box.appendChild(lbl);
+      });
+
+      document.querySelectorAll('input[name="act-type"]').forEach(r => { r.checked = r.value === (existing.type || 'key_tap'); });
+      document.getElementById('act-key-input').value = existing.key || '';
+      document.getElementById('act-only-targets').checked = targetList.length > 0;
+      document.getElementById('act-direction').value = existing.direction || 'left';
+      document.getElementById('act-lock-mode').value = existing.lock_mode || 'toggle';
+      document.querySelectorAll('input[name="act-trigger-on"]').forEach(r => { r.checked = r.value === (existing.trigger_on || 'press'); });
+
+      updateActionModalState();
+      document.getElementById('action-modal').classList.add('open');
+    }
+
+    function updateActionModalState() {
+      const type = document.querySelector('input[name="act-type"]:checked')?.value || 'key_tap';
+      const isKey = type === 'key_down' || type === 'key_up' || type === 'key_tap';
+      document.getElementById('act-key-input').disabled = !isKey;
+      document.getElementById('act-key-quick').disabled = !isKey;
+      document.getElementById('act-only-targets').disabled = !isKey;
+      const onlyTargets = isKey && document.getElementById('act-only-targets').checked;
+      document.getElementById('act-target-screens').classList.toggle('disabled', !onlyTargets);
+      document.getElementById('act-switch-screen').disabled = type !== 'switch_to_screen';
+      document.getElementById('act-direction').disabled = type !== 'switch_direction';
+      document.getElementById('act-lock-mode').disabled = type !== 'lock_cursor';
+    }
+
+    function closeActionModal() {
+      stopCapture();
+      document.getElementById('action-modal').classList.remove('open');
+    }
+
+    function confirmActionModal() {
+      if (selectedHotkeyIdx < 0) return;
+      const type = document.querySelector('input[name="act-type"]:checked')?.value || 'key_tap';
+      const isKey = type === 'key_down' || type === 'key_up' || type === 'key_tap';
+      const key = document.getElementById('act-key-input').value.trim();
+      if (isKey && !key) {
+        showToast('Defina uma tecla para a ação (ex: F13)');
+        return;
+      }
+      const onlyTargets = isKey && document.getElementById('act-only-targets').checked;
+      const targetScreens = onlyTargets
+        ? Array.from(document.querySelectorAll('#act-target-screens input:checked')).map(el => el.value)
+        : [];
+      const triggerOn = document.querySelector('input[name="act-trigger-on"]:checked')?.value || 'press';
+
+      const action = {
+        type,
+        key: isKey ? key : '',
+        target_screens: targetScreens,
+        target_screen: document.getElementById('act-switch-screen').value || '',
+        direction: document.getElementById('act-direction').value || 'left',
+        lock_mode: document.getElementById('act-lock-mode').value || 'toggle',
+        trigger_on: triggerOn,
+      };
+
+      const hk = hotkeys[selectedHotkeyIdx];
+      hk.actions = hk.actions || [];
+      if (editingActionIdx >= 0) hk.actions[editingActionIdx] = action;
+      else hk.actions.push(action);
+
+      closeActionModal();
+      pushHotkeys();
+      renderHotkeys();
+      showToast('Ação salva!');
+    }
+
     async function saveSettings() {
       const gridMap = {};
       grid.forEach((name, idx) => {
@@ -990,7 +1715,7 @@
       });
 
       if (api()) {
-        const res = await api().save_server_settings({ input_grid: gridMap, clients });
+        const res = await api().save_server_settings({ input_grid: gridMap, clients, hotkeys });
         if (res && res.ok) showToast('Configurações salvas! Reinicie o Host para aplicar a grade.');
         else showToast((res && res.error) || 'Erro ao salvar');
       } else {
@@ -1004,6 +1729,7 @@
     function renderAll(selectValue) {
       renderScreenSelect(selectValue);
       renderGrid();
+      renderHotkeys();
       renderAudioList();
       renderClipboardList();
     }
@@ -1020,6 +1746,8 @@
         `${hostMonitorCount} monitor(es) detectado(s): <span style="color: var(--accent-hover); font-family: var(--font-mono); font-size: 12.5px;">${monText}</span>`;
 
       clients = data.clients || [];
+      hotkeys = Array.isArray(data.hotkeys) ? data.hotkeys : [];
+      selectedHotkeyIdx = hotkeys.length > 0 ? 0 : -1;
       grid = Array(TOTAL_CELLS).fill(null);
       const gm = data.input_grid || {};
       Object.entries(gm).forEach(([k, v]) => {
@@ -1032,7 +1760,29 @@
     }
 
     window.addEventListener('pywebviewready', hydrate);
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') handleClose(); });
+    document.addEventListener('keydown', e => {
+      if (captureTarget) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
+        const combo = formatCapturedCombo(e);
+        if (!combo) return;
+        const target = captureTarget;
+        stopCapture();
+        if (target === 'trigger' && selectedHotkeyIdx >= 0) {
+          hotkeys[selectedHotkeyIdx].trigger = combo;
+          pushHotkeys();
+          renderHotkeys();
+        } else if (target === 'action') {
+          document.getElementById('act-key-input').value = combo;
+        }
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (document.getElementById('action-modal').classList.contains('open')) closeActionModal();
+        else handleClose();
+      }
+    });
   </script>
 </body>
 </html>

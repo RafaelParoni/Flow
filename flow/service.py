@@ -24,6 +24,7 @@ class FlowServiceManager:
         self._components: list[object] = []
         self._audio_recv: Optional[AudioReceiver] = None
         self._clip_host: Optional[ClipboardHost] = None
+        self._input_host: Optional[InputHost] = None
 
     @property
     def is_running(self) -> bool:
@@ -77,8 +78,10 @@ class FlowServiceManager:
                         input_port=cfg.input_port,
                         layout_grid=cfg.input_grid,
                         host_name=cfg.pc_name,
+                        hotkeys=cfg.hotkeys,
                     )
                     input_host.start()
+                    self._input_host = input_host
                     components.append(input_host)
 
                 print(
@@ -120,6 +123,7 @@ class FlowServiceManager:
             self._components.clear()
             self._audio_recv = None
             self._clip_host = None
+            self._input_host = None
             self._running = False
             self._active_role = None
 
@@ -147,6 +151,13 @@ class FlowServiceManager:
             clip_host = self._clip_host
         if clip_host is not None:
             clip_host.set_client_clipboard(client_name, enabled)
+
+    def set_hotkeys(self, hotkeys: list[dict]) -> None:
+        """Apply updated hotkeys live to the running InputHost."""
+        with self._lock:
+            input_host = self._input_host
+        if input_host is not None:
+            input_host.set_hotkeys(hotkeys)
 
     def restart(self, cfg: FlowConfig) -> None:
         self.stop()

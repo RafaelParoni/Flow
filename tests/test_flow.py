@@ -17,6 +17,13 @@ from flow.audio_stream import AudioReceiver, apply_pcm_gain, pack_audio_header, 
 from flow.clipboard_hub import ClipboardClient, ClipboardHost
 from flow.clipboard_win import ClipboardError, get_sequence_number, read_clipboard, set_files, set_text
 from flow.config import FlowConfig, load_config, save_config
+from flow.hotkeys import (
+    hotkey_matches_event,
+    key_name_to_vk,
+    parse_key_combo,
+    screen_allowed,
+    vk_to_key_name,
+)
 from flow.logger import FlowLogger
 from flow.input_injector import INPUT, InputInjector, VirtualDesktop, list_monitors
 from flow.input_kvm import (
@@ -538,6 +545,73 @@ class TestConfigAndLogger(unittest.TestCase):
             content = log_path.read_text(encoding="utf-8")
             self.assertNotIn("mensagem info", content)
             self.assertIn("mensagem erro", content)
+
+
+class TestHotkeys(unittest.TestCase):
+    def test_parse_and_f13_to_f22_mapping(self) -> None:
+        mods, key = parse_key_combo("Ctrl+Alt+F13")
+        self.assertEqual(mods, frozenset({"Ctrl", "Alt"}))
+        self.assertEqual(key, "F13")
+
+        for n in range(13, 23):
+            name = f"F{n}"
+            vk = key_name_to_vk(name)
+            self.assertIsNotNone(vk)
+            self.assertEqual(vk_to_key_name(vk), name)  # type: ignore[arg-type]
+
+        self.assertTrue(hotkey_matches_event("Ctrl+Alt+F13", {"Ctrl", "Alt"}, "F13"))
+        self.assertFalse(hotkey_matches_event("Ctrl+Alt+F13", {"Ctrl"}, "F13"))
+        self.assertTrue(hotkey_matches_event("Mouse4", set(), "MOUSE4"))
+
+        self.assertTrue(screen_allowed([], "CLIENTE-2"))
+        self.assertTrue(screen_allowed(["CLIENTE-2"], "CLIENTE-2"))
+        self.assertFalse(screen_allowed(["CLIENTE-2"], "HOST"))
+
+    def test_input_host_hotkey_actions_lock_and_target_key(self) -> None:
+        sent_local: list[tuple[int, bool]] = []
+        host = InputHost(input_port=0, host_name="PC-HOST")
+        host._active_idx = -1
+        host._local_backend = mock.Mock()
+        host._local_backend.key.side_effect = lambda vk, scan, ext, down: sent_local.append((vk, down))
+        host._local_backend.flush.return_value = 0
+
+        host.set_hotkeys([
+            {
+                "id": "hk1",
+                "trigger": "F14",
+                "only_when_on": [],
+                "actions": [
+                    {
+                        "type": "key_tap",
+                        "key": "F13",
+                        "target_screens": ["PC-HOST"],
+                        "trigger_on": "press",
+                    }
+                ],
+            },
+            {
+                "id": "hk2",
+                "trigger": "F15",
+                "only_when_on": ["CLIENTE-2"],
+                "actions": [
+                    {
+                        "type": "lock_cursor",
+                        "lock_mode": "toggle",
+                        "trigger_on": "press",
+                    }
+                ],
+            },
+        ])
+
+        # F14 anywhere -> presses and releases F13 on PC-HOST
+        matched = host._try_trigger_hotkeys("F14", True)
+        self.assertTrue(matched)
+        f13_vk = key_name_to_vk("F13")
+        self.assertEqual(sent_local, [(f13_vk, True), (f13_vk, False)])
+
+        # F15 restricted to CLIENTE-2 must NOT trigger on PC-HOST
+        self.assertFalse(host._try_trigger_hotkeys("F15", True))
+        self.assertFalse(host._cursor_locked)
 
 
 if __name__ == "__main__":
