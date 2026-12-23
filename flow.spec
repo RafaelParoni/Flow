@@ -30,6 +30,7 @@ hiddenimports = [
     "flow.input_injector",
     "flow.hotkeys",
     "flow.updater",
+    "flow.win_service",
     "flow.theme",
     "winreg",
     "cryptography.hazmat.primitives.ciphers.aead",

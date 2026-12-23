@@ -35,6 +35,13 @@ def get_log_path() -> Path:
     return get_config_dir() / "flow.log"
 
 
+def get_shared_config_path() -> Path:
+    """Shared ProgramData config path readable by the SYSTEM boot service."""
+    program_data = os.environ.get("PROGRAMDATA")
+    base = Path(program_data) / "Flow" if program_data else get_config_dir()
+    return base / "config.json"
+
+
 @dataclass
 class FlowConfig:
     pc_name: str = ""
@@ -109,9 +116,13 @@ class FlowConfig:
 def load_config(path: Path | None = None) -> FlowConfig:
     cfg_path = path or get_config_path()
     if not cfg_path.exists():
-        cfg = FlowConfig()
-        save_config(cfg, cfg_path)
-        return cfg
+        shared = get_shared_config_path()
+        if path is None and shared.exists():
+            cfg_path = shared
+        else:
+            cfg = FlowConfig()
+            save_config(cfg, cfg_path)
+            return cfg
     try:
         raw = json.loads(cfg_path.read_text(encoding="utf-8"))
         if not isinstance(raw, dict):
@@ -123,17 +134,40 @@ def load_config(path: Path | None = None) -> FlowConfig:
         return FlowConfig()
 
 
+def load_shared_config() -> FlowConfig:
+    """Load config for the SYSTEM boot service (prefers ProgramData copy)."""
+    shared = get_shared_config_path()
+    if shared.exists():
+        return load_config(shared)
+    return load_config()
+
+
 def save_config(cfg: FlowConfig, path: Path | None = None) -> Path:
     cfg_path = path or get_config_path()
     cfg_path.parent.mkdir(parents=True, exist_ok=True)
-    cfg_path.write_text(json.dumps(asdict(cfg), indent=2, ensure_ascii=False), encoding="utf-8")
+    payload = json.dumps(asdict(cfg), indent=2, ensure_ascii=False)
+    cfg_path.write_text(payload, encoding="utf-8")
+    # Mirror to ProgramData so the SYSTEM boot service sees the latest settings
+    if path is None:
+        try:
+            shared = get_shared_config_path()
+            if shared.resolve() != cfg_path.resolve():
+                shared.parent.mkdir(parents=True, exist_ok=True)
+                shared.write_text(payload, encoding="utf-8")
+        except OSError:
+            pass
     return cfg_path
 
 
 def apply_autostart(enabled: bool) -> bool:
-    """Register or remove Flow from Windows user Startup (HKCU\\...\\Run)."""
+    """
+    Register or remove Flow from Windows Startup.
+    Also registers the SYSTEM boot service (ONSTART) when running as Admin
+    so Flow works on the lock screen and over elevated windows.
+    """
     if sys.platform != "win32":
         return False
+    ok = False
     try:
         import winreg
 
@@ -153,6 +187,18 @@ def apply_autostart(enabled: bool) -> bool:
                     winreg.DeleteValue(key, RUN_REG_NAME)
                 except FileNotFoundError:
                     pass
-        return True
+        ok = True
     except OSError:
-        return False
+        pass
+
+    try:
+        from flow.win_service import install_boot_service, is_admin, uninstall_boot_service
+
+        if is_admin():
+            if enabled:
+                install_boot_service()
+            else:
+                uninstall_boot_service()
+    except Exception:
+        pass
+    return ok

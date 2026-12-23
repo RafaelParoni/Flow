@@ -3,7 +3,7 @@
 ; Depois abra este arquivo no Inno Setup e clique em Build -> Compile (ou rode .\build.ps1)
 
 #define MyAppName "Flow"
-#define MyAppVersion "1.4.7"
+#define MyAppVersion "1.5.0"
 #define MyAppPublisher "RafaelParoni"
 #define MyAppURL "https://github.com/RafaelParoni/Flow"
 #define MyAppExeName "Flow.exe"
@@ -26,8 +26,7 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64compatible
 
 [Languages]
@@ -49,4 +48,8 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Flow"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
+Filename: "schtasks.exe"; Parameters: "/Create /TN ""FlowBootService"" /TR ""\""{app}\{#MyAppExeName}\"" --boot-service"" /SC ONSTART /RU ""SYSTEM"" /RL HIGHEST /F"; Flags: runhidden; Tasks: autostart
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+
+[UninstallRun]
+Filename: "schtasks.exe"; Parameters: "/Delete /TN ""FlowBootService"" /F"; Flags: runhidden; RunOnceId: "RemoveFlowBootService"

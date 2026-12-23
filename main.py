@@ -220,7 +220,32 @@ def main() -> int:
         action="store_true",
         help="(Host) Envia movimento relativo aos Clientes (útil para jogos/apps 3D).",
     )
+    parser.add_argument(
+        "--boot-service",
+        action="store_true",
+        help="Executa o serviço SYSTEM de boot (Winlogon / tela de bloqueio).",
+    )
+    parser.add_argument(
+        "--input-worker",
+        action="store_true",
+        help="Executa o worker headless de Input no desktop especificado.",
+    )
+    parser.add_argument(
+        "--desktop",
+        default="default",
+        help="Desktop alvo para --input-worker (winlogon ou default).",
+    )
     args = parser.parse_args()
+
+    if args.boot_service:
+        from flow.win_service import run_boot_service_loop
+
+        return run_boot_service_loop()
+
+    if args.input_worker:
+        from flow.win_service import run_input_worker
+
+        return run_input_worker()
 
     # Sem flags de CLI, abre a interface gráfica:
     # usa o visual HTML/CSS exato via pywebview (se instalado), senão Tkinter.
