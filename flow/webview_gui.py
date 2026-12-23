@@ -44,7 +44,11 @@ except ImportError:
 UI_HTML_PATH = Path(__file__).resolve().parent / "ui" / "index.html"
 CONFIG_HTML_PATH = Path(__file__).resolve().parent / "ui" / "config.html"
 SERVER_HTML_PATH = Path(__file__).resolve().parent / "ui" / "server_config.html"
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = (
+    Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    if getattr(sys, "frozen", False)
+    else Path(__file__).resolve().parent.parent
+)
 FAVICON_PATH = PROJECT_ROOT / "favicon.ico"
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 from ctypes import wintypes
 from pathlib import Path
+import sys
 import threading
 from typing import Callable, Optional
 
@@ -33,7 +34,11 @@ LR_LOADFROMFILE = 0x00000010
 LR_DEFAULTSIZE = 0x00000040
 MF_STRING = 0x00000000
 
-_PROJECT_ROOT = Path(__file__).resolve().parent.parent
+_PROJECT_ROOT = (
+    Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    if getattr(sys, "frozen", False)
+    else Path(__file__).resolve().parent.parent
+)
 FAVICON_PATH = _PROJECT_ROOT / "favicon.ico"
 FAVICON_OFF_PATH = _PROJECT_ROOT / "faviconOff.ico"
 FAVICON_LOCK_PATH = _PROJECT_ROOT / "faviconCursorBlock.ico"
