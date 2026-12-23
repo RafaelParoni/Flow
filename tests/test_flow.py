@@ -20,6 +20,7 @@ from flow.config import FlowConfig, load_config, save_config
 from flow.hotkeys import (
     hotkey_matches_event,
     key_name_to_vk,
+    mouse_name_to_button,
     parse_key_combo,
     screen_allowed,
     vk_to_key_name,
@@ -31,6 +32,7 @@ from flow.input_kvm import (
     EV_KEY,
     EV_LEAVE,
     EV_MOUSE_ABS,
+    EV_MOUSE_BTN,
     EV_MOUSE_REL,
     KBDLLHOOKSTRUCT,
     MSLLHOOKSTRUCT,
@@ -570,6 +572,11 @@ class TestHotkeys(unittest.TestCase):
         self.assertTrue(hotkey_matches_event("Ctrl+`", {"Ctrl"}, "`"))
         self.assertTrue(hotkey_matches_event("Ctrl+'", {"Ctrl"}, "`"))
 
+        # Combinação só de modificadores (ex.: Alt+Shift)
+        self.assertTrue(hotkey_matches_event("Alt+Shift", {"Alt", "Shift"}, "Shift"))
+        self.assertTrue(hotkey_matches_event("Alt+Shift", {"Alt", "Shift"}, "Alt"))
+        self.assertFalse(hotkey_matches_event("Alt+Shift", {"Alt"}, "Alt"))
+
         self.assertTrue(screen_allowed([], "CLIENTE-2"))
         self.assertTrue(screen_allowed(["CLIENTE-2"], "CLIENTE-2"))
         self.assertFalse(screen_allowed(["CLIENTE-2"], "HOST"))
@@ -711,6 +718,36 @@ class TestHotkeys(unittest.TestCase):
                 {"type": "switch_to_screen", "target_screen": "PC-HOST"}
             )
             self.assertEqual(host._active_idx, -1)
+
+    def test_hotkey_action_mouse_buttons_host_and_client(self) -> None:
+        self.assertEqual(mouse_name_to_button("MOUSE1"), 1)
+        self.assertEqual(mouse_name_to_button("MOUSE5"), 5)
+
+        host = InputHost(input_port=0, host_name="PC-HOST")
+        btns_local: list[tuple[int, bool]] = []
+        host._local_backend = mock.Mock()
+        host._local_backend.button.side_effect = lambda b, d: btns_local.append((b, d))
+        host._local_backend.flush.return_value = 0
+
+        s1 = mock.Mock()
+        s1.hostname = "CLIENTE-1"
+        s1.ip = "10.0.0.1"
+        host._screens = [s1]
+
+        host._execute_hotkey_action({
+            "type": "key_tap",
+            "key": "MOUSE4",
+            "target_screens": ["PC-HOST"],
+        })
+        self.assertEqual(btns_local, [(4, True), (4, False)])
+
+        host._execute_hotkey_action({
+            "type": "key_tap",
+            "key": "MOUSE2",
+            "target_screens": ["CLIENTE-1"],
+        })
+        s1.enqueue.assert_any_call(pack_input_event(EV_MOUSE_BTN, 2, 1))
+        s1.enqueue.assert_any_call(pack_input_event(EV_MOUSE_BTN, 2, 0))
 
 
 if __name__ == "__main__":

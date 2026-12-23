@@ -79,6 +79,25 @@ OEM_KEY_MAP: dict[str, int] = {
 }
 KEY_NAME_TO_VK.update(OEM_KEY_MAP)
 
+# Numpad & Media keys
+EXTRA_KEYS: dict[str, int] = {
+    "NUMMUL": 0x6A,
+    "NUMADD": 0x6B,
+    "NUMSUB": 0x6D,
+    "NUMDOT": 0x6E,
+    "NUMDIV": 0x6F,
+    "VOLMUTE": 0xAD,
+    "VOLDOWN": 0xAE,
+    "VOLUP": 0xAF,
+    "MEDIANEXT": 0xB0,
+    "MEDIAPREV": 0xB1,
+    "MEDIASTOP": 0xB2,
+    "MEDIAPLAY": 0xB3,
+}
+for _nd in range(10):
+    EXTRA_KEYS[f"NUM{_nd}"] = 0x60 + _nd
+KEY_NAME_TO_VK.update(EXTRA_KEYS)
+
 VK_TO_KEY_NAME: dict[int, str] = {
     vk: name
     for name, vk in KEY_NAME_TO_VK.items()
@@ -105,10 +124,20 @@ MOD_VKS = {
 }
 
 MOUSE_TRIGGER_NAMES = {
+    1: "MOUSE1",
+    2: "MOUSE2",
     3: "MOUSE3",
     4: "MOUSE4",
     5: "MOUSE5",
 }
+
+MOUSE_NAME_TO_BUTTON = {name: btn for btn, name in MOUSE_TRIGGER_NAMES.items()}
+
+
+def mouse_name_to_button(name: str | None) -> Optional[int]:
+    if not name:
+        return None
+    return MOUSE_NAME_TO_BUTTON.get(name.strip().upper())
 
 
 def parse_key_combo(combo: str) -> tuple[frozenset[str], Optional[str]]:
@@ -169,9 +198,13 @@ def hotkey_matches_event(
 ) -> bool:
     """Return True if the event key + currently held modifiers match hotkey_trigger."""
     req_mods, req_key = parse_key_combo(hotkey_trigger)
-    if not req_key:
-        return False
     ev = event_key.upper()
+    # Modifier-only combo (e.g. 'Alt+Shift', 'Ctrl+Shift')
+    if not req_key:
+        if not req_mods:
+            return False
+        req_mods_upper = {m.upper() for m in req_mods}
+        return ev in req_mods_upper and frozenset(active_mods) == req_mods
     # Normalize aliases for quote/backquote across layouts
     aliases = {"BACKQUOTE": "`", "QUOTE": "'"}
     req_norm = aliases.get(req_key, req_key)

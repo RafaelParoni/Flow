@@ -23,6 +23,7 @@ from flow.hotkeys import (
     MOUSE_TRIGGER_NAMES,
     hotkey_matches_event,
     key_name_to_vk,
+    mouse_name_to_button,
     parse_key_combo,
     screen_allowed,
     vk_to_key_name,
@@ -458,19 +459,17 @@ class InputHost:
         return self._screens[self._active_idx].hostname
 
     def _send_key_combo_to_target(self, target_name: str, combo: str, mode: str) -> None:
-        """Inject key_down / key_up / key_tap on Host or a connected Client."""
+        """Inject key/mouse button (key_down / key_up / key_tap) on Host or a Client."""
         mods, main_key = parse_key_combo(combo)
-        vks: list[int] = []
+        mod_vks: list[int] = []
         for m in ("Ctrl", "Alt", "Shift", "Win"):
             if m in mods:
                 mvk = key_name_to_vk(m)
                 if mvk is not None:
-                    vks.append(mvk)
-        if main_key:
-            kvk = key_name_to_vk(main_key)
-            if kvk is not None:
-                vks.append(kvk)
-        if not vks:
+                    mod_vks.append(mvk)
+        mouse_btn = mouse_name_to_button(main_key)
+        main_vk = None if mouse_btn is not None else (key_name_to_vk(main_key) if main_key else None)
+        if not mod_vks and mouse_btn is None and main_vk is None:
             return
 
         is_host = target_name.lower() == self._host_name.lower()
@@ -481,24 +480,45 @@ class InputHost:
                 return
             target_screen = self._screens[idx]
 
-        def emit_one(vk: int, down: bool) -> None:
+        def emit_vk(vk: int, down: bool) -> None:
             if is_host:
                 self._local_backend.key(vk, 0, False, down)
                 self._local_backend.flush()
             elif target_screen is not None:
                 target_screen.enqueue(pack_input_event(EV_KEY, vk, 0, 0, int(down)))
 
+        def emit_btn(btn: int, down: bool) -> None:
+            if is_host:
+                self._local_backend.button(btn, down)
+                self._local_backend.flush()
+            elif target_screen is not None:
+                target_screen.enqueue(pack_input_event(EV_MOUSE_BTN, btn, int(down)))
+
         if mode == "key_down":
-            for vk in vks:
-                emit_one(vk, True)
+            for vk in mod_vks:
+                emit_vk(vk, True)
+            if mouse_btn is not None:
+                emit_btn(mouse_btn, True)
+            elif main_vk is not None:
+                emit_vk(main_vk, True)
         elif mode == "key_up":
-            for vk in reversed(vks):
-                emit_one(vk, False)
+            if mouse_btn is not None:
+                emit_btn(mouse_btn, False)
+            elif main_vk is not None:
+                emit_vk(main_vk, False)
+            for vk in reversed(mod_vks):
+                emit_vk(vk, False)
         else:  # key_tap
-            for vk in vks:
-                emit_one(vk, True)
-            for vk in reversed(vks):
-                emit_one(vk, False)
+            for vk in mod_vks:
+                emit_vk(vk, True)
+            if mouse_btn is not None:
+                emit_btn(mouse_btn, True)
+                emit_btn(mouse_btn, False)
+            elif main_vk is not None:
+                emit_vk(main_vk, True)
+                emit_vk(main_vk, False)
+            for vk in reversed(mod_vks):
+                emit_vk(vk, False)
 
     def _action_worker_loop(self) -> None:
         """Executa ações de hotkey fora do callback WH_KEYBOARD_LL / WH_MOUSE_LL."""
@@ -592,29 +612,40 @@ class InputHost:
             key_combo = str(action.get("key") or "").strip()
             for tstr in local_targets:
                 self._send_key_combo_to_target(tstr, key_combo, atype)
-            for sc, tstr in remote_targets:
-                # Envia para cliente via fila do socket (não bloqueia)
+            for sc, _tstr in remote_targets:
                 mods, main_key = parse_key_combo(key_combo)
-                vks: list[int] = []
+                mod_vks: list[int] = []
                 for m in ("Ctrl", "Alt", "Shift", "Win"):
                     if m in mods:
                         mvk = key_name_to_vk(m)
                         if mvk is not None:
-                            vks.append(mvk)
-                if main_key:
-                    kvk = key_name_to_vk(main_key)
-                    if kvk is not None:
-                        vks.append(kvk)
+                            mod_vks.append(mvk)
+                mouse_btn = mouse_name_to_button(main_key)
+                main_vk = None if mouse_btn is not None else (key_name_to_vk(main_key) if main_key else None)
                 if atype == "key_down":
-                    for vk in vks:
+                    for vk in mod_vks:
                         sc.enqueue(pack_input_event(EV_KEY, vk, 0, 0, 1))
+                    if mouse_btn is not None:
+                        sc.enqueue(pack_input_event(EV_MOUSE_BTN, mouse_btn, 1))
+                    elif main_vk is not None:
+                        sc.enqueue(pack_input_event(EV_KEY, main_vk, 0, 0, 1))
                 elif atype == "key_up":
-                    for vk in reversed(vks):
+                    if mouse_btn is not None:
+                        sc.enqueue(pack_input_event(EV_MOUSE_BTN, mouse_btn, 0))
+                    elif main_vk is not None:
+                        sc.enqueue(pack_input_event(EV_KEY, main_vk, 0, 0, 0))
+                    for vk in reversed(mod_vks):
                         sc.enqueue(pack_input_event(EV_KEY, vk, 0, 0, 0))
                 else:
-                    for vk in vks:
+                    for vk in mod_vks:
                         sc.enqueue(pack_input_event(EV_KEY, vk, 0, 0, 1))
-                    for vk in reversed(vks):
+                    if mouse_btn is not None:
+                        sc.enqueue(pack_input_event(EV_MOUSE_BTN, mouse_btn, 1))
+                        sc.enqueue(pack_input_event(EV_MOUSE_BTN, mouse_btn, 0))
+                    elif main_vk is not None:
+                        sc.enqueue(pack_input_event(EV_KEY, main_vk, 0, 0, 1))
+                        sc.enqueue(pack_input_event(EV_KEY, main_vk, 0, 0, 0))
+                    for vk in reversed(mod_vks):
                         sc.enqueue(pack_input_event(EV_KEY, vk, 0, 0, 0))
 
         if log_msg:
@@ -935,7 +966,7 @@ class InputHost:
                 self._active_mods.discard(mod_name)
 
         with self._screens_lock:
-            key_name = vk_to_key_name(info.vkCode)
+            key_name = vk_to_key_name(info.vkCode) or mod_name
             if key_name and not is_repeat and self._try_trigger_hotkeys(
                 key_name,
                 is_down,

@@ -978,12 +978,14 @@
             type="text"
             readonly
             class="hk-capture-input"
-            placeholder="keystroke()"
-            onclick="startCapture('action')"
+            placeholder="Clique e aperte tecla/mouse..."
+            onclick="handleCaptureInputClick(event, 'action')"
+            onmousedown="handleMouseCapture(event, 'action')"
+            oncontextmenu="event.preventDefault()"
           />
-          <div class="select-wrap" style="min-width: 110px;">
+          <div class="select-wrap" style="min-width: 118px;">
             <select id="act-key-quick" class="select-input" style="height: 34px;" onchange="applyQuickActionKey(this.value)">
-              <option value="">F13–F22...</option>
+              <option value="">Rápido...</option>
             </select>
             <span class="select-arrow" aria-hidden="true"></span>
           </div>
@@ -1047,11 +1049,16 @@
     let selectedHotkeyIdx = -1;
     let editingActionIdx = -1;
     let captureTarget = null; // 'trigger' | 'action' | null
+    let capturePendingMods = new Set();
+    let captureSawNonMod = false;
     let draggedIndex = null;
     let toastTimer = null;
 
     const QUICK_F_KEYS = Array.from({ length: 22 }, (_, i) => `F${i + 1}`);
+    const MOUSE_BUTTON_NAMES = ['MOUSE1', 'MOUSE2', 'MOUSE3', 'MOUSE4', 'MOUSE5'];
     const EXTRA_TRIGGERS = ['MOUSE3', 'MOUSE4', 'MOUSE5', ...QUICK_F_KEYS];
+    const EXTRA_ACTION_KEYS = [...MOUSE_BUTTON_NAMES, ...QUICK_F_KEYS, 'VOLUP', 'VOLDOWN', 'VOLMUTE', 'MEDIAPLAY', 'MEDIANEXT', 'MEDIAPREV'];
+    let ignoreNextClickForCapture = false;
 
     function api() {
       return window.pywebview && window.pywebview.api ? window.pywebview.api : null;
@@ -1364,7 +1371,7 @@
       }
       const actSel = document.getElementById('act-key-quick');
       if (actSel && actSel.options.length === 1) {
-        QUICK_F_KEYS.forEach(k => {
+        EXTRA_ACTION_KEYS.forEach(k => {
           const opt = document.createElement('option');
           opt.value = k;
           opt.textContent = k;
@@ -1523,6 +1530,8 @@
     function startCapture(target) {
       stopCapture();
       captureTarget = target;
+      capturePendingMods.clear();
+      captureSawNonMod = false;
       const el = document.getElementById(target === 'trigger' ? 'hk-trigger-input' : 'act-key-input');
       el.classList.add('capturing');
       el.value = 'Aperte uma tecla...';
@@ -1530,8 +1539,24 @@
 
     function stopCapture() {
       captureTarget = null;
+      capturePendingMods.clear();
+      captureSawNonMod = false;
       document.getElementById('hk-trigger-input')?.classList.remove('capturing');
       document.getElementById('act-key-input')?.classList.remove('capturing');
+    }
+
+    function orderedMods(modSet) {
+      return ['Ctrl', 'Alt', 'Shift', 'Win'].filter(m => modSet.has(m));
+    }
+
+    function applyCapturedCombo(target, combo) {
+      if (target === 'trigger' && selectedHotkeyIdx >= 0) {
+        hotkeys[selectedHotkeyIdx].trigger = combo;
+        pushHotkeys();
+        renderHotkeys();
+      } else if (target === 'action') {
+        document.getElementById('act-key-input').value = combo;
+      }
     }
 
     function normalizeCapturedKey(e) {
@@ -1569,12 +1594,25 @@
       return parts.join('+');
     }
 
+    function handleCaptureInputClick(e, target) {
+      if (ignoreNextClickForCapture) {
+        ignoreNextClickForCapture = false;
+        e.preventDefault();
+        return;
+      }
+      startCapture(target);
+    }
+
     function handleMouseCapture(e, target) {
       if (captureTarget !== target) return;
-      const mouseMap = { 1: 'MOUSE3', 3: 'MOUSE4', 4: 'MOUSE5' };
+      const mouseMap = target === 'action'
+        ? { 0: 'MOUSE1', 1: 'MOUSE3', 2: 'MOUSE2', 3: 'MOUSE4', 4: 'MOUSE5' }
+        : { 1: 'MOUSE3', 3: 'MOUSE4', 4: 'MOUSE5' };
       const btnName = mouseMap[e.button];
       if (!btnName) return;
       e.preventDefault();
+      e.stopPropagation();
+      ignoreNextClickForCapture = e.button === 0;
       const parts = [];
       if (e.ctrlKey) parts.push('Ctrl');
       if (e.altKey) parts.push('Alt');
@@ -1587,6 +1625,8 @@
         hotkeys[selectedHotkeyIdx].trigger = combo;
         pushHotkeys();
         renderHotkeys();
+      } else if (target === 'action') {
+        document.getElementById('act-key-input').value = combo;
       }
     }
 
@@ -1746,23 +1786,37 @@
       if (captureTarget) {
         e.preventDefault();
         e.stopPropagation();
-        if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
+        if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) {
+          if (e.key === 'Control') capturePendingMods.add('Ctrl');
+          if (e.key === 'Alt') capturePendingMods.add('Alt');
+          if (e.key === 'Shift') capturePendingMods.add('Shift');
+          if (e.key === 'Meta') capturePendingMods.add('Win');
+          const el = document.getElementById(captureTarget === 'trigger' ? 'hk-trigger-input' : 'act-key-input');
+          el.value = orderedMods(capturePendingMods).join('+') + '+...';
+          return;
+        }
+        captureSawNonMod = true;
         const combo = formatCapturedCombo(e);
         if (!combo) return;
         const target = captureTarget;
         stopCapture();
-        if (target === 'trigger' && selectedHotkeyIdx >= 0) {
-          hotkeys[selectedHotkeyIdx].trigger = combo;
-          pushHotkeys();
-          renderHotkeys();
-        } else if (target === 'action') {
-          document.getElementById('act-key-input').value = combo;
-        }
+        applyCapturedCombo(target, combo);
         return;
       }
       if (e.key === 'Escape') {
         if (document.getElementById('action-modal').classList.contains('open')) closeActionModal();
         else handleClose();
+      }
+    });
+
+    document.addEventListener('keyup', e => {
+      if (!captureTarget || captureSawNonMod) return;
+      if (!['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
+      if (capturePendingMods.size >= 2) {
+        const combo = orderedMods(capturePendingMods).join('+');
+        const target = captureTarget;
+        stopCapture();
+        applyCapturedCombo(target, combo);
       }
     });
   </script>
