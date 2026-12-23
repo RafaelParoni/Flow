@@ -272,6 +272,7 @@ class _FlowWebAPI:
             "auto_start": self.cfg.auto_start,
             "start_minimized": self.cfg.start_minimized,
             "log_level": self.cfg.log_level,
+            "app_version": APP_VERSION,
         }
 
     def save_pc_config(self, data: dict) -> dict:

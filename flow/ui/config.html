@@ -466,6 +466,7 @@
           <button type="submit" class="btn-save">SALVAR</button>
           <span class="footer-sep" aria-hidden="true"></span>
           <button type="button" class="btn-cancel" onclick="handleClose()">Cancelar</button>
+          <span id="app-version-label" style="margin-left: auto; font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted);"></span>
         </footer>
 
       </div>
@@ -498,6 +499,9 @@
       document.getElementById('start-with-system').checked = !!cfg.auto_start;
       document.getElementById('start-minimized').checked = !!cfg.start_minimized;
       document.getElementById('log-level').value = cfg.log_level || 'INFO';
+      if (cfg.app_version) {
+        document.getElementById('app-version-label').textContent = `Flow v${cfg.app_version}`;
+      }
     }
 
     async function handleSave(event) {
