@@ -33,6 +33,8 @@ class UpdateInfo:
     notes: str
     zip_url: str
     html_url: str
+    exe_url: str = ""
+    exe_name: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -43,6 +45,8 @@ class UpdateInfo:
             "title": self.title,
             "notes": self.notes,
             "zip_url": self.zip_url,
+            "exe_url": self.exe_url,
+            "exe_name": self.exe_name,
             "html_url": self.html_url,
         }
 
@@ -88,7 +92,19 @@ def check_for_update(
         return None
 
     zip_url = str(data.get("zipball_url") or "").strip()
-    if not zip_url:
+    exe_url = ""
+    exe_name = ""
+    for asset in data.get("assets") or []:
+        if not isinstance(asset, dict):
+            continue
+        name = str(asset.get("name") or "")
+        url = str(asset.get("browser_download_url") or "")
+        if name.lower().endswith(".exe") and url:
+            exe_name = name
+            exe_url = url
+            break
+
+    if not zip_url and not exe_url:
         return None
 
     return UpdateInfo(
@@ -97,6 +113,8 @@ def check_for_update(
         title=str(data.get("name") or tag_name).strip(),
         notes=str(data.get("body") or "").strip(),
         zip_url=zip_url,
+        exe_url=exe_url,
+        exe_name=exe_name,
         html_url=str(data.get("html_url") or f"https://github.com/{GITHUB_REPO}/releases/latest"),
     )
 
@@ -176,6 +194,54 @@ def download_and_apply_update(
                 )
             except Exception:
                 pass
+
+
+def download_and_apply_exe_update(
+    exe_url: str,
+    exe_name: str = "Flow.exe",
+    on_progress: Optional[Callable[[str], None]] = None,
+) -> Path:
+    """
+    Download a new .exe release asset and spawn a helper .bat script that waits
+    for the current executable to exit, replaces it, and relaunches the new .exe.
+    """
+    if on_progress:
+        on_progress(f"Baixando {exe_name}...")
+
+    current_exe = Path(sys.executable).resolve()
+    tmp_dir = Path(tempfile.mkdtemp(prefix="flow_exe_update_"))
+    new_exe = tmp_dir / exe_name
+
+    req = urllib.request.Request(
+        exe_url,
+        headers={
+            "Accept": "application/octet-stream",
+            "User-Agent": f"Flow-Updater/{APP_VERSION}",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=60.0) as resp:
+        with open(new_exe, "wb") as out:
+            shutil.copyfileobj(resp, out)
+
+    if on_progress:
+        on_progress("Preparando substituição do executável...")
+
+    bat_path = tmp_dir / "apply_update.bat"
+    bat_content = (
+        "@echo off\r\n"
+        "timeout /t 2 /nobreak >nul\r\n"
+        f':retry\r\n'
+        f'copy /y "{new_exe}" "{current_exe}" >nul 2>&1\r\n'
+        "if errorlevel 1 (\r\n"
+        "  timeout /t 1 /nobreak >nul\r\n"
+        "  goto retry\r\n"
+        ")\r\n"
+        f'start "" "{current_exe}"\r\n'
+        f'rmdir /s /q "{tmp_dir}" >nul 2>&1\r\n'
+    )
+    bat_path.write_text(bat_content, encoding="utf-8")
+    subprocess.Popen(["cmd", "/c", str(bat_path)], creationflags=0x08000000)  # CREATE_NO_WINDOW
+    return current_exe
 
 
 def relaunch_app() -> None:

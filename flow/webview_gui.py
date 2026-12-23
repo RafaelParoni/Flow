@@ -27,7 +27,13 @@ from flow.input_injector import list_monitors
 from flow.logger import FlowLogger, StdoutLogStream
 from flow.service import FlowServiceManager
 from flow.tray import SystemTrayIcon
-from flow.updater import UpdateInfo, check_for_update, download_and_apply_update, relaunch_app
+from flow.updater import (
+    UpdateInfo,
+    check_for_update,
+    download_and_apply_exe_update,
+    download_and_apply_update,
+    relaunch_app,
+)
 
 try:
     import webview  # type: ignore[import-not-found]
@@ -347,6 +353,21 @@ class _FlowWebAPI:
 
         def _worker() -> None:
             try:
+                is_frozen = bool(getattr(sys, "frozen", False))
+                if is_frozen and info.exe_url:
+                    download_and_apply_exe_update(
+                        info.exe_url,
+                        exe_name=info.exe_name or "Flow.exe",
+                        on_progress=lambda m: _emit(m),
+                    )
+                    _emit("Atualização concluída! Reiniciando o Flow...", done=True, ok=True)
+                    self.logger.log(f"Flow atualizado (.exe) para v{info.version}. Reiniciando...", level="INFO")
+                    self.service.stop()
+                    self.tray.stop()
+                    if self._window is not None:
+                        self._destroy_window_async(self._window)
+                    return
+
                 download_and_apply_update(info.zip_url, on_progress=lambda m: _emit(m))
                 _emit("Atualização concluída! Reiniciando o Flow...", done=True, ok=True)
                 self.logger.log(f"Flow atualizado para v{info.version}. Reiniciando...", level="INFO")
