@@ -12,6 +12,13 @@ import uuid
 from typing import Optional
 
 from flow import APP_VERSION
+from flow.clipboard_crypto import (
+    CRYPTO_AVAILABLE,
+    ClipboardCryptoError,
+    SecureStream,
+    perform_client_handshake,
+    perform_host_handshake,
+)
 from flow.clipboard_win import (
     ClipboardError,
     get_sequence_number,
@@ -229,13 +236,22 @@ class ClipboardHost(_ClipboardWatcherMixin):
     def _handle_client(self, conn: socket.socket, addr: tuple[str, int]) -> None:
         ip = addr[0]
         client_id: Optional[bytes] = None
+        stream: Optional[SecureStream] = None
         try:
-            conn.settimeout(None)
+            conn.settimeout(10.0)
+            stream = perform_host_handshake(conn)
+            stream.settimeout(None)
+            enc_label = "AES-256-GCM" if stream.is_encrypted else "sem criptografia"
+            if not stream.is_encrypted and not CRYPTO_AVAILABLE:
+                print(
+                    "[AVISO] Pacote 'cryptography' não instalado; Clipboard operando sem "
+                    "criptografia. Execute: pip install cryptography"
+                )
             while not self._stop_event.is_set():
                 transfer_dir = (
                     self.recv_base_dir / f"{int(time.time() * 1000)}_{uuid.uuid4().hex[:6]}"
                 )
-                sender_id, msg_type, data = receive_message(conn, transfer_dir)
+                sender_id, msg_type, data = receive_message(stream, transfer_dir)  # type: ignore[arg-type]
 
                 if msg_type == TYPE_HELLO:
                     client_id = sender_id
@@ -246,11 +262,14 @@ class ClipboardHost(_ClipboardWatcherMixin):
                             client_id=client_id,
                             ip=ip,
                             hostname=hostname,
-                            sock=conn,
+                            sock=stream,  # type: ignore[arg-type]
                             version=version,
                         )
                     ver_tag = f" v{version}" if version else " (versão desconhecida)"
-                    print(f"[REDE] Cliente conectado para Clipboard: {hostname}{ver_tag} ({ip})")
+                    print(
+                        f"[REDE] Cliente conectado para Clipboard: {hostname}{ver_tag} "
+                        f"({ip}) [{enc_label}]"
+                    )
                     if version != APP_VERSION:
                         print(
                             f"[AVISO] {hostname} está em versão diferente do Host "
@@ -281,7 +300,7 @@ class ClipboardHost(_ClipboardWatcherMixin):
                 # Relay to all OTHER connected clients
                 self._relay_message(sender_id, msg_type, data)
 
-        except (OSError, ProtocolError):
+        except (OSError, ProtocolError, ClipboardCryptoError):
             pass
         finally:
             if client_id is not None:
@@ -383,20 +402,29 @@ class ClipboardClient(_ClipboardWatcherMixin):
     def _connection_loop(self) -> None:
         while not self._stop_event.is_set():
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            stream: Optional[SecureStream] = None
             sock.settimeout(10.0)
             try:
                 sock.connect((self.host_ip, self.tcp_port))
-                sock.settimeout(None)
+                stream = perform_client_handshake(sock)
+                stream.settimeout(None)
                 with self._send_lock:
-                    self._sock = sock
-                    send_hello(sock, self.node_id_bytes, encode_hello_identity(self.hostname, APP_VERSION))
-                print(f"[CLIPBOARD] Conectado ao Host {self.host_ip}:{self.tcp_port}")
+                    self._sock = stream  # type: ignore[assignment]
+                    send_hello(
+                        stream,  # type: ignore[arg-type]
+                        self.node_id_bytes,
+                        encode_hello_identity(self.hostname, APP_VERSION),
+                    )
+                enc_label = "AES-256-GCM" if stream.is_encrypted else "sem criptografia"
+                print(
+                    f"[CLIPBOARD] Conectado ao Host {self.host_ip}:{self.tcp_port} [{enc_label}]"
+                )
 
                 while not self._stop_event.is_set():
                     transfer_dir = (
                         self.recv_base_dir / f"{int(time.time() * 1000)}_{uuid.uuid4().hex[:6]}"
                     )
-                    sender_id, msg_type, data = receive_message(sock, transfer_dir)
+                    sender_id, msg_type, data = receive_message(stream, transfer_dir)  # type: ignore[arg-type]
                     if sender_id == self.node_id_bytes:
                         continue
                     try:
@@ -404,12 +432,12 @@ class ClipboardClient(_ClipboardWatcherMixin):
                     except ClipboardError as exc:
                         print(f"[ERRO clipboard local] {exc}")
 
-            except (OSError, ProtocolError) as exc:
+            except (OSError, ProtocolError, ClipboardCryptoError) as exc:
                 if not self._stop_event.is_set():
                     print(f"[CLIPBOARD] Conexão com Host perdida ({exc}). Reconectando em 3s...")
             finally:
                 with self._send_lock:
-                    if self._sock is sock:
+                    if self._sock is stream or self._sock is sock:
                         self._sock = None
                 try:
                     sock.close()
