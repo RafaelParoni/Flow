@@ -733,6 +733,108 @@
       opacity: 1;
       transform: translateX(-50%) translateY(0);
     }
+
+    /* =========================================================
+       5. OVERLAY DE ANIMAÇÃO (INICIANDO / REINICIANDO)
+       ========================================================= */
+    .startup-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 11, 20, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.28s ease;
+      z-index: 80;
+    }
+
+    .startup-overlay.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .startup-card {
+      --step-color: #38bdf8;
+      width: auto;
+      min-width: 240px;
+      background: transparent;
+      border: none;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      transform: translateY(8px) scale(0.96);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .startup-overlay.open .startup-card {
+      transform: translateY(0) scale(1);
+    }
+
+    .startup-ring-wrap {
+      position: relative;
+      width: 66px;
+      height: 66px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .startup-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 255, 255, 0.1);
+      border-top-color: var(--step-color);
+      border-right-color: color-mix(in srgb, var(--step-color) 45%, transparent);
+      box-shadow: 0 0 24px color-mix(in srgb, var(--step-color) 28%, transparent);
+      animation: spinRing 0.9s linear infinite;
+      transition: border-color 0.28s ease, box-shadow 0.28s ease;
+    }
+
+    .startup-card.is-done .startup-ring {
+      border-color: var(--step-color);
+      animation: none;
+      box-shadow: 0 0 26px color-mix(in srgb, var(--step-color) 55%, transparent);
+    }
+
+    .startup-ring-icon {
+      width: 26px;
+      height: 26px;
+      color: var(--step-color);
+      transition: color 0.28s ease;
+    }
+
+    @keyframes spinRing {
+      to { transform: rotate(360deg); }
+    }
+
+    .startup-headings {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .startup-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: -0.01em;
+    }
+
+    .startup-sub {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--step-color);
+      transition: color 0.28s ease;
+    }
   </style>
 </head>
 <body>
@@ -860,6 +962,21 @@
 
   </div>
 
+  <div id="startup-overlay" class="startup-overlay" aria-live="polite" aria-hidden="true">
+    <div id="startup-card" class="startup-card">
+      <div class="startup-ring-wrap">
+        <div class="startup-ring"></div>
+        <svg id="startup-ring-icon" class="startup-ring-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"></path>
+        </svg>
+      </div>
+      <div class="startup-headings">
+        <div id="startup-title" class="startup-title">Iniciando Flow...</div>
+        <div id="startup-sub" class="startup-sub">Preparando serviços</div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast" role="status"></div>
 
   <script>
@@ -979,6 +1096,119 @@
       }
     }
 
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    function buildActiveStartupSteps(state) {
+      const steps = [];
+      if (state.enable_inputs) {
+        steps.push({ id: 'inputs', label: 'Inputs (Mouse e Teclado)', color: '#38bdf8' });
+      }
+      if (state.enable_audio) {
+        steps.push({ id: 'audio', label: 'Áudio', color: '#34d399' });
+      }
+      if (state.enable_clipboard) {
+        steps.push({ id: 'clipboard', label: 'Clipboard', color: '#a78bfa' });
+      }
+      if (steps.length === 0) {
+        steps.push({ id: 'network', label: 'Rede e descoberta', color: '#fbbf24' });
+      }
+      return steps;
+    }
+
+    const STEP_COLORS = {
+      stopping: '#fbbf24',
+      network: '#60a5fa',
+      inputs: '#38bdf8',
+      audio: '#34d399',
+      clipboard: '#a78bfa',
+    };
+
+    let startupResolve = null;
+
+    window.onStartupProgress = function(stepId, label, state) {
+      const card = document.getElementById('startup-card');
+      const subEl = document.getElementById('startup-sub');
+      if (!card || !subEl) return;
+      const color = STEP_COLORS[stepId] || '#38bdf8';
+      card.style.setProperty('--step-color', color);
+      if (state === 'starting') {
+        subEl.textContent = stepId === 'stopping' ? `${label}...` : `Iniciando ${label}...`;
+      } else if (state === 'done') {
+        subEl.textContent = `${label} iniciado!`;
+      }
+    };
+
+    window.onStartupDone = function(kind, ok, error) {
+      if (startupResolve) {
+        const resolve = startupResolve;
+        startupResolve = null;
+        resolve({ ok: !!ok, error: error || '' });
+      }
+    };
+
+    async function runStartupSequence(kind, state) {
+      const overlay = document.getElementById('startup-overlay');
+      const card = document.getElementById('startup-card');
+      const titleEl = document.getElementById('startup-title');
+      const subEl = document.getElementById('startup-sub');
+      const iconEl = document.getElementById('startup-ring-icon');
+
+      const isRestart = kind === 'restart';
+
+      if (api() && api().bring_to_front_briefly) {
+        api().bring_to_front_briefly(2.6);
+      }
+
+      card.classList.remove('is-done');
+      card.style.setProperty('--step-color', isRestart ? '#fbbf24' : '#38bdf8');
+      titleEl.textContent = isRestart ? 'Reiniciando Flow...' : 'Iniciando Flow...';
+      subEl.textContent = isRestart ? 'Encerrando serviços anteriores...' : 'Preparando serviços...';
+      iconEl.innerHTML = '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"></path>';
+
+      overlay.classList.add('open');
+      overlay.setAttribute('aria-hidden', 'false');
+
+      const donePromise = new Promise(resolve => { startupResolve = resolve; });
+      if (isRestart && api().restart_service_async) {
+        await api().restart_service_async(state);
+      } else if (!isRestart && api().start_service_async) {
+        await api().start_service_async(state);
+      } else {
+        const fallbackRes = isRestart
+          ? await api().restart_service(state)
+          : await api().start_service(state);
+        if (startupResolve) {
+          const resolve = startupResolve;
+          startupResolve = null;
+          resolve(fallbackRes);
+        }
+      }
+
+      const res = await donePromise;
+
+      if (res && res.ok) {
+        card.classList.add('is-done');
+        card.style.setProperty('--step-color', '#34d399');
+        titleEl.textContent = isRestart ? 'Flow reiniciado!' : 'Flow ativo!';
+        subEl.textContent = 'Pronto';
+        iconEl.innerHTML = '<polyline points="20 6 9 17 4 12"></polyline>';
+        await sleep(480);
+      } else {
+        card.classList.add('is-done');
+        card.style.setProperty('--step-color', '#fb7185');
+        titleEl.textContent = isRestart ? 'Erro ao reiniciar' : 'Erro ao iniciar';
+        subEl.textContent = (res && res.error) || 'Verifique os logs do Flow.';
+        iconEl.innerHTML = '<line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>';
+        await sleep(1100);
+      }
+
+      overlay.classList.remove('open');
+      overlay.setAttribute('aria-hidden', 'true');
+      return res;
+    }
+
     async function toggleRun() {
       if (isRestarting) return;
       if (!api()) return;
@@ -987,11 +1217,14 @@
         setStatusUI('stopped');
         showToast('Flow parado');
       } else {
-        const res = await api().start_service(collectState());
+        isRestarting = true;
+        const res = await runStartupSequence('start', collectState());
+        isRestarting = false;
         if (res && res.ok) {
           setStatusUI('running');
           showToast('Flow iniciado');
         } else {
+          setStatusUI('stopped');
           showToast((res && res.error) || 'Erro ao iniciar Flow');
         }
       }
@@ -1001,17 +1234,15 @@
       if (isRestarting || !api()) return;
       isRestarting = true;
       setStatusUI('restarting');
-      const res = await api().restart_service(collectState());
-      setTimeout(() => {
-        isRestarting = false;
-        if (res && res.ok) {
-          setStatusUI('running');
-          showToast('Flow reiniciado');
-        } else {
-          setStatusUI('stopped');
-          showToast((res && res.error) || 'Erro ao reiniciar Flow');
-        }
-      }, 600);
+      const res = await runStartupSequence('restart', collectState());
+      isRestarting = false;
+      if (res && res.ok) {
+        setStatusUI('running');
+        showToast('Flow reiniciado');
+      } else {
+        setStatusUI('stopped');
+        showToast((res && res.error) || 'Erro ao reiniciar Flow');
+      }
     }
 
     function openPcSettings() {

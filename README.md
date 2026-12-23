@@ -1,37 +1,65 @@
-# Flow — Copiar/Colar Multi-PC, Áudio e Mouse/Teclado na Rede Local
+# Flow — KVM Multi-PC (Mouse/Teclado, Atalhos, Áudio e Clipboard) na Rede Local
 
-Programa em Python para Windows com arquitetura **Host + múltiplos Clientes** (sem limite de computadores) na mesma rede local:
+Aplicativo em Python para Windows com arquitetura **Host + múltiplos Clientes** (sem limite de computadores) na mesma rede local, inspirado no Input Leap:
 
-- **Área de transferência (Clipboard) multi-PC:** tudo que for copiado (`Ctrl+C`) em **qualquer** computador (Host ou Cliente) — texto, imagem, arquivo ou pasta — é sincronizado automaticamente com o Host e todos os outros Clientes conectados.
-- **Ouvir o alto-falante dos Clientes (Áudio):** o **Host** recebe e reproduz em tempo real o som que está tocando nos alto-falantes dos **Clientes** (captura via WASAPI Loopback).
-- **Mouse e Teclado compartilhados (estilo Input Leap — base):** o **Host** controla os **Clientes** como se fossem telas extras à direita. Ao levar o mouse até a borda direita do Host, o cursor e o teclado passam para o Cliente #1 (e dele para o Cliente #2, etc.); voltando pela borda esquerda (ou apertando `ScrollLock` / `Pause`), o controle volta ao Host.
+- **Mouse e Teclado compartilhados (`Input (Telas)`):** o **Host** controla os **Clientes** como monitores extras, com grade configurável **3×6** e detecção automática de múltiplos monitores. Injeção nativa via `SendInput` (`VIRTUALDESK`) em thread dedicada de alta prioridade, mantendo o cursor real do Windows visível mesmo sem mouse físico (*MouseKeys*).
+- **Atalhos (`Atalhos` / Hotkeys):** crie atalhos com **qualquer tecla do teclado** (`A–Z`, `0–9`, `F1–F22`, pontuação/ABNT2 e US como `'` e `` ` ``, numpad e teclas de mídia), **botões do mouse** (`MOUSE3`, `MOUSE4`, `MOUSE5`) ou **combos só de modificadores** (ex.: `Alt+Shift`, `Ctrl+Shift`). Cada atalho pode rodar em qualquer tela ou **somente em telas específicas**, com execução assíncrona (`FlowHotkeyWorker`) para não travar os hooks do Windows.
+  - **Ações disponíveis:**
+    - `Pressione a tecla de atalho`, `Solte a tecla de atalho` ou `Pressione e solte a tecla de atalho` — aceita qualquer tecla do teclado (`F1–F22`, etc.) ou **botão do mouse (`MOUSE1–MOUSE5`)**, com opção **`somente nessas telas`** (ex.: apertar um atalho em qualquer tela e disparar `F13` apenas no Host).
+    - `Mude para tela` — teleporta mouse e teclado diretamente para o Host ou Cliente escolhido.
+    - `Travar cursor na tela` (`alternar` / `ativar` / `desativar`) — impede o cursor de sair da tela atual (Host ou Cliente).
+    - Fase de execução: ao **pressionar** ou ao **soltar** o atalho.
+- **Ouvir o alto-falante dos Clientes (`Audio`):** o **Host** recebe e reproduz em tempo real o áudio dos **Clientes** via **WASAPI Loopback**, com controle individual de **volume (0–100%)** e **mute/desmute ao vivo**.
+- **Área de transferência multi-PC (`Clipboarding`):** tudo que for copiado (`Ctrl+C`) em **qualquer** computador (Host ou Cliente) — **texto, imagem, arquivo ou pasta** — é sincronizado automaticamente entre o Host e todos os outros Clientes, com opção de **ativar/desativar por cliente** ao vivo.
 
-## Estrutura do projeto
+---
 
-- `main.py` — Ponto de entrada (abre a janela gráfica por padrão; `--cli` usa o modo terminal).
-- `flow/gui.py` — Interface gráfica (Tkinter) com menu `Flow`, seletor Host/Cliente, toggles de funções e botões Iniciar/Parar/Reiniciar.
-- `flow/config.py` — Persistência de configurações em `%APPDATA%\Flow\config.json` e início automático no Windows.
-- `flow/logger.py` — Gerenciador de logs em memória e em arquivo (`%APPDATA%\Flow\flow.log`).
+## Interface Gráfica
+
+- **Janela principal (`flow/ui/index.html`):** escolha entre **Host** (exibe os IPs com o padrão em destaque, acesso à **Configuração do servidor** e carregamento de arquivo de config) ou **Cliente** (exibe o nome do PC e campo para o IP do Host), toggles para **Inputs**, **Áudio** e **Clipboard**, botões **Iniciar/Parar** e **Reiniciar**, além de menu **Flow** (Configuração, Logs, Esconder para a bandeja, Sair).
+- **Configuração (`flow/ui/config.html`):** nome do PC na rede, idioma, porta base, iniciar com o sistema, iniciar minimizado e nível de log salvo em arquivo.
+- **Configurações do servidor (`flow/ui/server_config.html`):** abas **`Input (Telas)`**, **`Atalhos`**, **`Audio`** e **`Clipboarding`**.
+- **Bandeja do sistema (System Tray):** fechar pelo `×` mantém o Flow rodando em segundo plano.
+
+> Usa `pywebview` (Edge WebView2 no Windows) para a interface moderna, com fallback automático em Tkinter (`flow/gui.py`).
+
+---
+
+## Estrutura do Projeto
+
+- `main.py` — Ponto de entrada (abre a GUI por padrão; `--cli` usa o modo terminal).
+- `flow/webview_gui.py` — Ponte Python ↔ JS (`pywebview`) e gerenciamento das janelas nativas.
+- `flow/ui/` — Interfaces HTML/CSS/JS (`index.html`, `config.html`, `server_config.html`).
+- `flow/gui.py` — Interface gráfica alternativa em Tkinter e visualizador de logs.
+- `flow/config.py` — Persistência em `%APPDATA%\Flow\config.json` (incluindo grade 3×6, preferências por cliente e hotkeys) e autostart no Windows.
+- `flow/logger.py` — Logs thread-safe em memória e em `%APPDATA%\Flow\flow.log`.
 - `flow/tray.py` — Ícone nativo na bandeja do sistema do Windows (`Shell_NotifyIconW`).
-- `flow/service.py` — Orquestrador de início/parada/reinício dos serviços Host e Cliente.
-- `flow/clipboard_hub.py` — Sincronização hub-and-spoke do Clipboard entre Host e múltiplos Clientes.
+- `flow/service.py` — Orquestrador de início, parada e reinício dos serviços Host e Cliente e atualizações ao vivo.
+- `flow/input_kvm.py` — Hooks Win32 (`WH_MOUSE_LL` / `WH_KEYBOARD_LL`), roteamento por grade 3×6, worker assíncrono de hotkeys (`FlowHotkeyWorker`) e protocolo de rede (`Host -> Clientes`).
+- `flow/input_injector.py` — Injetor nativo no Cliente (`SendInput` absoluto `VIRTUALDESK` multi-monitor / relativo opcional) e `MouseKeysGuard` para cursor visível sem mouse físico.
+- `flow/hotkeys.py` — Mapeamento Win32 VK (`F1–F24`, OEM/ABNT2 via `MapVirtualKeyW`, numpad, mídia, `MOUSE1–MOUSE5`), parser de combos e matcher (incluindo combos só de modificadores).
+- `flow/audio_stream.py` — Streaming WASAPI loopback (`Clientes -> Host`) com ganho PCM e mute em tempo real por cliente.
+- `flow/clipboard_hub.py` — Hub-and-spoke multi-PC com filtro individual de sincronização por cliente.
 - `flow/clipboard_win.py` — Leitura e escrita nativa no Windows (`CF_UNICODETEXT`, `CF_DIB`, `CF_HDROP`).
-- `flow/audio_stream.py` — Streaming de áudio WASAPI loopback (`Clientes -> Host`).
-- `flow/input_kvm.py` — Captura de mouse/teclado no Host (hooks Win32) e protocolo de rede (`Host -> Clientes`).
-- `flow/input_injector.py` — Injetor nativo no Cliente: `SendInput` absoluto em toda a área virtual (multi-monitor), movimento relativo opcional, thread dedicada de alta prioridade e cursor nativo visível sem mouse físico (MouseKeys, igual ao Input Leap).
 - `flow/protocol.py` — Protocolo binário TCP para textos, imagens e arquivos/pastas.
 - `flow/discovery.py` — Descoberta automática de Hosts na rede local via UDP.
-- `tests/test_flow.py` — Testes automatizados.
+- `tests/test_flow.py` — Suíte de testes automatizados (24 testes).
+
+---
 
 ## Instalação
-
-Para o compartilhamento de **áudio**, instale a dependência:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-*(O compartilhamento de Copiar e Colar funciona apenas com a biblioteca padrão do Python, mesmo sem instalar nada.)*
+Dependências em `requirements.txt`:
+- `pywebview>=5.0` — Interface gráfica HTML/CSS (Edge WebView2).
+- `PyAudioWPatch>=0.2.12.6` — Captura e reprodução de áudio WASAPI Loopback.
+
+*(O Clipboard e o KVM funcionam apenas com a biblioteca padrão do Python.)*
+
+---
 
 ## Como usar
 
@@ -41,43 +69,59 @@ Nos computadores, execute:
 python main.py
 ```
 
-1. No computador principal, escolha **`1) Host`**. Ele exibirá o IP local e aguardará conexões.
-2. Nos demais computadores (quantos quiser), escolha **`2) Cliente`**, selecione o Host na lista encontrada ou digite o IP do Host.
+1. No computador principal, selecione **Host** (e clique em **Configuração do servidor** se quiser ajustar a grade **Input (Telas)**, criar **Atalhos**, ajustar **Audio** ou ligar/desligar **Clipboarding** por cliente).
+2. Nos demais computadores (quantos quiser), selecione **Cliente**, informe o IP do Host e clique em **Iniciar**.
 
 ### Atalhos por linha de comando
 
+- Abrir em modo terminal (CLI):
+  ```bash
+  python main.py --cli
+  ```
 - Iniciar direto como Host:
   ```bash
-  python main.py --role host
+  python main.py --cli --role host
   ```
 - Iniciar direto como Cliente conectando em um IP:
   ```bash
-  python main.py --role client --host 192.168.1.50
+  python main.py --cli --role client --host 192.168.1.50
   ```
-- Usar apenas Clipboard (sem áudio):
+- Desativar áudio ou mouse/teclado:
   ```bash
-  python main.py --no-audio
+  python main.py --cli --no-audio
+  python main.py --cli --no-input
   ```
-- Desativar compartilhamento de mouse/teclado:
+- Cliente sem mouse físico — controle do *MouseKeys* (`always` é o padrão):
   ```bash
-  python main.py --no-input
-  ```
-- Cliente sem mouse físico — controle de como o cursor nativo é mantido visível (`always` é o padrão):
-  ```bash
-  python main.py --role client --host 192.168.1.50 --mousekeys always
+  python main.py --cli --role client --host 192.168.1.50 --mousekeys always
   ```
 - Host enviando movimento relativo (jogos/apps 3D):
   ```bash
-  python main.py --role host --relative-mouse
+  python main.py --cli --role host --relative-mouse
   ```
-- Autoteste do cursor nativo no próprio PC (desenha um círculo e mostra o estado do cursor):
+- Autoteste do cursor nativo no próprio PC:
   ```bash
   python -m flow.input_injector --mousekeys always
   ```
 
-> **Cursor no Cliente sem mouse físico:** enquanto o cursor do Host está na tela do Cliente, o Flow liga temporariamente o *MouseKeys* do Windows (a mesma técnica do Input Leap) para o ponteiro nativo ser desenhado. Ele é restaurado ao sair da tela/encerrar. Enquanto ativo, com **NumLock desligado** o teclado numérico do Cliente move o mouse.
+---
 
-> **Firewall do Windows:** no computador **Host**, permita o acesso nas portas TCP `50505` (Clipboard), TCP `50507` (Áudio), TCP `50508` (Mouse/Teclado) e UDP `50506` (Descoberta).
+## Portas e Firewall do Windows
+
+No computador **Host**, permita o tráfego nas seguintes portas (calculadas a partir da **Porta base** configurada, padrão `50505`):
+
+| Serviço | Protocolo | Porta padrão |
+| --- | --- | --- |
+| Clipboard | TCP | `50505` |
+| Descoberta | UDP | `50506` |
+| Áudio | TCP | `50507` |
+| Inputs (Mouse/Teclado) | TCP | `50508` |
+
+> **Dica (Cursor no Cliente sem mouse físico):** enquanto o cursor do Host está na tela do Cliente, o Flow ativa temporariamente o *MouseKeys* do Windows (técnica do Input Leap) para manter o ponteiro nativo visível e o restaura ao sair ou encerrar.
+
+> **Retorno rápido ao Host:** quando a trava de cursor está **desativada**, pressione `ScrollLock` ou `Pause` para voltar imediatamente ao Host.
+
+---
 
 ## Testes
 

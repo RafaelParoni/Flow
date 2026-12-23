@@ -8,6 +8,7 @@ system tray icon, taskbar support, and secondary dialogs wired via FlowWebAPI.
 from __future__ import annotations
 
 from pathlib import Path
+import json
 import sys
 import threading
 import tkinter as tk
@@ -100,10 +101,62 @@ class _FlowWebAPI:
             return str(result[0])
         return ""
 
+    def _emit_startup_progress(self, step_id: str, label: str, state: str) -> None:
+        win = self._window
+        if win is None:
+            return
+        try:
+            js = (
+                "window.onStartupProgress && window.onStartupProgress("
+                f"{json.dumps(step_id)}, {json.dumps(label)}, {json.dumps(state)})"
+            )
+            win.evaluate_js(js)
+        except Exception:
+            pass
+
+    def _emit_startup_done(self, kind: str, ok: bool, error: str = "") -> None:
+        win = self._window
+        if win is None:
+            return
+        try:
+            js = (
+                "window.onStartupDone && window.onStartupDone("
+                f"{json.dumps(kind)}, {json.dumps(ok)}, {json.dumps(error)})"
+            )
+            win.evaluate_js(js)
+        except Exception:
+            pass
+
+    def start_service_async(self, state: dict) -> dict:
+        self.save_ui_state(state)
+
+        def _worker() -> None:
+            try:
+                self.service.start(self.cfg, on_progress=self._emit_startup_progress)
+                self._emit_startup_done("start", True)
+            except Exception as exc:
+                self._emit_startup_done("start", False, str(exc))
+
+        threading.Thread(target=_worker, name="FlowStartWorker", daemon=True).start()
+        return {"started": True}
+
+    def restart_service_async(self, state: dict) -> dict:
+        self.save_ui_state(state)
+
+        def _worker() -> None:
+            try:
+                self.service.restart(self.cfg, on_progress=self._emit_startup_progress)
+                self._emit_startup_done("restart", True)
+            except Exception as exc:
+                self._emit_startup_done("restart", False, str(exc))
+
+        threading.Thread(target=_worker, name="FlowRestartWorker", daemon=True).start()
+        return {"started": True}
+
     def start_service(self, state: dict) -> dict:
         self.save_ui_state(state)
         try:
-            self.service.start(self.cfg)
+            self.service.start(self.cfg, on_progress=self._emit_startup_progress)
             return {"ok": True}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
@@ -115,7 +168,7 @@ class _FlowWebAPI:
     def restart_service(self, state: dict) -> dict:
         self.save_ui_state(state)
         try:
-            self.service.restart(self.cfg)
+            self.service.restart(self.cfg, on_progress=self._emit_startup_progress)
             return {"ok": True}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
@@ -417,6 +470,35 @@ class _FlowWebAPI:
     def show_window(self) -> None:
         if self._window is not None:
             self._window.show()
+
+    def bring_to_front_briefly(self, duration: float = 2.2) -> dict:
+        """Temporarily raises the main window above others while starting/restarting."""
+        win = self._window
+        if win is None:
+            return {"ok": False}
+        try:
+            win.show()
+            try:
+                win.restore()
+            except Exception:
+                pass
+            win.on_top = True
+            self._top_seq = getattr(self, "_top_seq", 0) + 1
+            seq = self._top_seq
+
+            def _release() -> None:
+                if getattr(self, "_top_seq", 0) == seq and self._window is win:
+                    try:
+                        win.on_top = False
+                    except Exception:
+                        pass
+
+            t = threading.Timer(max(0.5, float(duration)), _release)
+            t.daemon = True
+            t.start()
+            return {"ok": True}
+        except Exception:
+            return {"ok": False}
 
     def exit_app(self) -> None:
         save_config(self.cfg)

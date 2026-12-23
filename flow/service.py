@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 import time
 import uuid
-from typing import Optional
+from typing import Callable, Optional
 
 from flow.audio_stream import AudioReceiver, AudioSender
 from flow.clipboard_hub import ClipboardClient, ClipboardHost
@@ -36,7 +36,25 @@ class FlowServiceManager:
         with self._lock:
             return self._active_role
 
-    def start(self, cfg: FlowConfig) -> None:
+    def _emit_progress(
+        self,
+        on_progress: Optional[Callable[[str, str, str], None]],
+        step_id: str,
+        label: str,
+        state: str,
+    ) -> None:
+        if on_progress is None:
+            return
+        try:
+            on_progress(step_id, label, state)
+        except Exception:
+            pass
+
+    def start(
+        self,
+        cfg: FlowConfig,
+        on_progress: Optional[Callable[[str, str, str], None]] = None,
+    ) -> None:
         with self._lock:
             if self._running:
                 return
@@ -46,6 +64,7 @@ class FlowServiceManager:
 
             if cfg.role == "host":
                 if cfg.enable_clipboard:
+                    self._emit_progress(on_progress, "clipboard", "Clipboard", "starting")
                     clip_host = ClipboardHost(
                         tcp_port=cfg.tcp_port, initial_prefs=cfg.client_prefs
                     )
@@ -53,7 +72,10 @@ class FlowServiceManager:
                     node_id = clip_host.node_id_str
                     self._clip_host = clip_host
                     components.append(clip_host)
+                    print(f"[CLIPBOARD] Pronto (TCP:{cfg.tcp_port})")
+                    self._emit_progress(on_progress, "clipboard", "Clipboard", "done")
 
+                self._emit_progress(on_progress, "network", "Rede e descoberta", "starting")
                 announcer = HostAnnouncer(
                     node_id=node_id,
                     tcp_port=cfg.tcp_port,
@@ -64,16 +86,23 @@ class FlowServiceManager:
                 )
                 announcer.start()
                 components.append(announcer)
+                print(f"[REDE] Descoberta ativa (UDP:{cfg.udp_port})")
+                self._emit_progress(on_progress, "network", "Rede e descoberta", "done")
 
                 if cfg.enable_audio:
+                    self._emit_progress(on_progress, "audio", "Áudio", "starting")
                     audio_recv = AudioReceiver(
                         audio_port=cfg.audio_port, initial_prefs=cfg.client_prefs
                     )
-                    audio_recv.start()
+                    audio_ok = audio_recv.start()
                     self._audio_recv = audio_recv
                     components.append(audio_recv)
+                    if audio_ok:
+                        print(f"[ÁUDIO] Pronto (TCP:{cfg.audio_port})")
+                    self._emit_progress(on_progress, "audio", "Áudio", "done")
 
                 if cfg.enable_inputs:
+                    self._emit_progress(on_progress, "inputs", "Inputs (Mouse e Teclado)", "starting")
                     input_host = InputHost(
                         input_port=cfg.input_port,
                         layout_grid=cfg.input_grid,
@@ -83,6 +112,8 @@ class FlowServiceManager:
                     input_host.start()
                     self._input_host = input_host
                     components.append(input_host)
+                    print(f"[INPUT] Hooks ativos e pronto (TCP:{cfg.input_port})")
+                    self._emit_progress(on_progress, "inputs", "Inputs (Mouse e Teclado)", "done")
 
                 print(
                     f"[FLOW] Host '{cfg.pc_name}' iniciado "
@@ -94,22 +125,28 @@ class FlowServiceManager:
                     raise ValueError("Informe o IP do Host antes de iniciar no modo Cliente.")
 
                 if cfg.enable_clipboard:
+                    self._emit_progress(on_progress, "clipboard", "Clipboard", "starting")
                     clip_client = ClipboardClient(host_ip=host_ip, tcp_port=cfg.tcp_port)
                     clip_client.hostname = cfg.pc_name
                     clip_client.start()
                     components.append(clip_client)
+                    self._emit_progress(on_progress, "clipboard", "Clipboard", "done")
 
                 if cfg.enable_audio:
+                    self._emit_progress(on_progress, "audio", "Áudio", "starting")
                     audio_sender = AudioSender(host_ip=host_ip, audio_port=cfg.audio_port)
                     audio_sender.hostname = cfg.pc_name
                     audio_sender.start()
                     components.append(audio_sender)
+                    self._emit_progress(on_progress, "audio", "Áudio", "done")
 
                 if cfg.enable_inputs:
+                    self._emit_progress(on_progress, "inputs", "Inputs (Mouse e Teclado)", "starting")
                     input_client = InputClient(host_ip=host_ip, input_port=cfg.input_port)
                     input_client.hostname = cfg.pc_name
                     input_client.start()
                     components.append(input_client)
+                    self._emit_progress(on_progress, "inputs", "Inputs (Mouse e Teclado)", "done")
 
                 print(f"[FLOW] Cliente '{cfg.pc_name}' iniciado -> Host {host_ip}")
 
@@ -159,14 +196,19 @@ class FlowServiceManager:
         if input_host is not None:
             input_host.set_hotkeys(hotkeys)
 
-    def restart(self, cfg: FlowConfig) -> None:
+    def restart(
+        self,
+        cfg: FlowConfig,
+        on_progress: Optional[Callable[[str, str, str], None]] = None,
+    ) -> None:
+        self._emit_progress(on_progress, "stopping", "Encerrando serviços anteriores", "starting")
         self.stop()
         # Pequena pausa para o Windows liberar as portas TCP/UDP e encerrar hooks antigos
         time.sleep(0.25)
         last_exc: Optional[Exception] = None
         for attempt in range(3):
             try:
-                self.start(cfg)
+                self.start(cfg, on_progress=on_progress)
                 return
             except OSError as exc:
                 last_exc = exc

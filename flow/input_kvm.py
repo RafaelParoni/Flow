@@ -364,8 +364,10 @@ class InputHost:
         self._kb_cb = None
         self._action_queue: queue.SimpleQueue[Optional[tuple[dict, str]]] = queue.SimpleQueue()
         self._action_thread: Optional[threading.Thread] = None
+        self._hooks_ready = threading.Event()
 
     def start(self) -> None:
+        self._hooks_ready.clear()
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         srv.bind(("0.0.0.0", self.input_port))
@@ -378,6 +380,7 @@ class InputHost:
         self._action_thread.start()
         threading.Thread(target=self._accept_loop, name="FlowInputAccept", daemon=True).start()
         threading.Thread(target=self._hook_loop, name="FlowInputHooks", daemon=True).start()
+        self._hooks_ready.wait(timeout=2.0)
 
     def stop(self) -> None:
         self._stop_event.set()
@@ -727,6 +730,7 @@ class InputHost:
         self._kb_cb = HOOKPROC(kb_proc)
         self._mouse_hook = user32.SetWindowsHookExW(WH_MOUSE_LL, self._mouse_cb, None, 0)
         self._kb_hook = user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._kb_cb, None, 0)
+        self._hooks_ready.set()
 
         msg = wintypes.MSG()
         try:
