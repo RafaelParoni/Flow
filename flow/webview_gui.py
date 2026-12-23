@@ -122,6 +122,7 @@ class _FlowWebAPI:
             "enable_inputs": self.cfg.enable_inputs,
             "enable_audio": self.cfg.enable_audio,
             "enable_clipboard": self.cfg.enable_clipboard,
+            "auto_start_service": self.cfg.auto_start_service,
             "local_ips": local_ips,
             "default_ip": default_ip,
             "running": self.service.is_running,
@@ -271,6 +272,7 @@ class _FlowWebAPI:
             "port": self.cfg.port,
             "auto_start": self.cfg.auto_start,
             "start_minimized": self.cfg.start_minimized,
+            "auto_start_service": self.cfg.auto_start_service,
             "log_level": self.cfg.log_level,
             "app_version": APP_VERSION,
         }
@@ -288,6 +290,7 @@ class _FlowWebAPI:
         self.cfg.port = port_val
         self.cfg.auto_start = bool(data.get("auto_start", self.cfg.auto_start))
         self.cfg.start_minimized = bool(data.get("start_minimized", self.cfg.start_minimized))
+        self.cfg.auto_start_service = bool(data.get("auto_start_service", self.cfg.auto_start_service))
         self.cfg.log_level = str(data.get("log_level", self.cfg.log_level))
         self.logger.set_level(self.cfg.log_level)
 
@@ -676,6 +679,17 @@ def run_webview_gui() -> int:
         window.events.shown += _on_shown
     except Exception:
         pass
+
+    # Se estiver configurado para iniciar minimizado E já dar start nos serviços,
+    # inicia direto no Python (sem esperar o usuário abrir a janela).
+    if cfg.auto_start_service and cfg.start_minimized:
+        def _autostart_worker() -> None:
+            try:
+                service.start(cfg)
+            except Exception as exc:
+                logger.log(f"Erro ao iniciar serviços automaticamente: {exc}", level="ERROR")
+
+        threading.Thread(target=_autostart_worker, name="FlowAutoStart", daemon=True).start()
 
     start_kwargs = {"debug": False}
     if FAVICON_PATH.exists():

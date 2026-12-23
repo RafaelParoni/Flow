@@ -1401,6 +1401,11 @@
       document.getElementById('chk-clipboard').checked = !!data.enable_clipboard;
       setMode(data.role || 'host', false);
       setStatusUI(data.running ? 'running' : 'stopped');
+      if (data.auto_start_service && !data.running) {
+        setTimeout(() => {
+          if (!isRunning && !isRestarting) toggleRun();
+        }, 250);
+      }
     }
 
     async function pollVersionStatus() {

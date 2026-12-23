@@ -42,6 +42,7 @@ class FlowConfig:
     port: int = 50505  # Clipboard TCP; UDP = port+1, Audio = port+2, Input = port+3
     auto_start: bool = False
     start_minimized: bool = False
+    auto_start_service: bool = False
     log_level: str = "INFO"
 
     role: str = "host"  # "host" or "client"

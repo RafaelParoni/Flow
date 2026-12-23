@@ -447,6 +447,12 @@
             </label>
           </div>
 
+          <label class="toggle-box" style="margin-top: 2px;">
+            <input id="auto-start-service" type="checkbox" />
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+            <span>Iniciar serviços automaticamente ao abrir</span>
+          </label>
+
           <div class="form-row-inline">
             <label for="log-level" class="field-label">Tipo de log salvo:</label>
             <div class="select-wrap">
@@ -498,6 +504,7 @@
       document.getElementById('base-port').value = cfg.port || 50505;
       document.getElementById('start-with-system').checked = !!cfg.auto_start;
       document.getElementById('start-minimized').checked = !!cfg.start_minimized;
+      document.getElementById('auto-start-service').checked = !!cfg.auto_start_service;
       document.getElementById('log-level').value = cfg.log_level || 'INFO';
       if (cfg.app_version) {
         document.getElementById('app-version-label').textContent = `Flow v${cfg.app_version}`;
@@ -520,6 +527,7 @@
         port: port,
         auto_start: document.getElementById('start-with-system').checked,
         start_minimized: document.getElementById('start-minimized').checked,
+        auto_start_service: document.getElementById('auto-start-service').checked,
         log_level: document.getElementById('log-level').value,
       };
 
