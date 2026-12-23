@@ -27,6 +27,7 @@ from ctypes import wintypes
 from dataclasses import dataclass
 import queue
 import threading
+import time
 from typing import Optional, Protocol
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -656,8 +657,15 @@ class InputInjector:
     def wake(self) -> None:
         self._queue.put((_OP_WAKE, ()))
 
-    def _sync_input_desktop(self) -> None:
+        self._desktop_handle = None
+        self._last_sync_ts = 0.0
+
+    def _sync_input_desktop(self, force: bool = False) -> None:
         """Garante que a thread de injeção esteja anexada ao desktop ativo (Default/Winlogon/UAC)."""
+        now = time.monotonic()
+        if not force and (now - self._last_sync_ts) < 0.25:
+            return
+        self._last_sync_ts = now
         try:
             DESKTOP_READOBJECTS = 0x0001
             DESKTOP_WRITEOBJECTS = 0x0080
@@ -693,7 +701,8 @@ class InputInjector:
     # ---------------- Thread de injeção ---------------- #
     def _run(self) -> None:
         kernel32.SetThreadPriority(kernel32.GetCurrentThread(), self._priority)
-        self._sync_input_desktop()
+        self._last_sync_ts = 0.0
+        self._sync_input_desktop(force=True)
         running = True
         try:
             while running:
@@ -703,10 +712,13 @@ class InputInjector:
                     else:
                         first = self._queue.get()
                 except queue.Empty:
+                    self._sync_input_desktop()
                     self._keepalive()
                     continue
 
                 if first[0] == _OP_ENTER:
+                    self._sync_input_desktop(force=True)
+                elif self._on_screen:
                     self._sync_input_desktop()
 
                 batch = [first]

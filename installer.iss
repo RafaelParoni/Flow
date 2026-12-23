@@ -3,7 +3,7 @@
 ; Depois abra este arquivo no Inno Setup e clique em Build -> Compile (ou rode .\build.ps1)
 
 #define MyAppName "Flow"
-#define MyAppVersion "1.5.6"
+#define MyAppVersion "1.5.8"
 #define MyAppPublisher "RafaelParoni"
 #define MyAppURL "https://github.com/RafaelParoni/Flow"
 #define MyAppExeName "Flow.exe"
@@ -45,9 +45,9 @@ Name: "{group}\Desinstalar {#MyAppName}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--register-startup"; Flags: runhidden waituntilterminated; Tasks: autostart
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--register-startup"; Flags: runhidden waituntilterminated shellexec; Tasks: autostart
 Filename: "schtasks.exe"; Parameters: "/Run /TN ""FlowBootService"""; Flags: runhidden; Tasks: autostart
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent shellexec
 
 [UninstallRun]
 Filename: "schtasks.exe"; Parameters: "/End /TN ""FlowBootService"""; Flags: runhidden; RunOnceId: "StopFlowBootService"
