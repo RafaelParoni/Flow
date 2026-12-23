@@ -8,6 +8,7 @@ system tray icon, taskbar support, and secondary dialogs wired via FlowWebAPI.
 from __future__ import annotations
 
 from pathlib import Path
+import ctypes
 import json
 import sys
 import threading
@@ -49,6 +50,40 @@ FAVICON_PATH = PROJECT_ROOT / "favicon.ico"
 
 def is_webview_available() -> bool:
     return webview is not None
+
+
+def _set_windows_app_id(app_id: str = "RafaelParoni.Flow") -> None:
+    """Separates the taskbar button/icon from python.exe on Windows."""
+    if sys.platform != "win32":
+        return
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
+    except Exception:
+        pass
+
+
+def _apply_taskbar_icon(window_title: str, ico_path: Path) -> None:
+    """Force ICON_BIG and ICON_SMALL on the native HWND via WM_SETICON."""
+    if sys.platform != "win32" or not ico_path.exists():
+        return
+    try:
+        user32 = ctypes.windll.user32
+        hwnd = user32.FindWindowW(None, window_title)
+        if not hwnd:
+            return
+        IMAGE_ICON = 1
+        LR_LOADFROMFILE = 0x00000010
+        WM_SETICON = 0x0080
+        ICON_SMALL = 0
+        ICON_BIG = 1
+        hicon_big = user32.LoadImageW(None, str(ico_path), IMAGE_ICON, 256, 256, LR_LOADFROMFILE)
+        hicon_sm = user32.LoadImageW(None, str(ico_path), IMAGE_ICON, 32, 32, LR_LOADFROMFILE)
+        if hicon_big:
+            user32.SendMessageW(hwnd, WM_SETICON, ICON_BIG, hicon_big)
+        if hicon_sm:
+            user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, hicon_sm)
+    except Exception:
+        pass
 
 
 class _FlowWebAPI:
@@ -597,6 +632,8 @@ def run_webview_gui() -> int:
     if webview is None:
         raise RuntimeError("pywebview não instalado. Execute: pip install pywebview")
 
+    _set_windows_app_id("RafaelParoni.Flow")
+
     cfg = load_config()
     logger = FlowLogger(log_level=cfg.log_level)
     sys.stdout = StdoutLogStream(logger, sys.stdout)  # type: ignore[assignment]
@@ -626,6 +663,14 @@ def run_webview_gui() -> int:
         hidden=cfg.start_minimized,
     )
     api.set_window(window)
+
+    def _on_shown() -> None:
+        _apply_taskbar_icon("Flow", FAVICON_PATH)
+
+    try:
+        window.events.shown += _on_shown
+    except Exception:
+        pass
 
     start_kwargs = {"debug": False}
     if FAVICON_PATH.exists():
