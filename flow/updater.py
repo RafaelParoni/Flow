@@ -236,6 +236,9 @@ def download_and_apply_exe_update(
         bat_content = (
             "@echo off\r\n"
             "timeout /t 2 /nobreak >nul\r\n"
+            'schtasks /End /TN "FlowBootService" >nul 2>&1\r\n'
+            'taskkill /F /IM Flow.exe >nul 2>&1\r\n'
+            "timeout /t 1 /nobreak >nul\r\n"
             f'"{new_exe}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS\r\n'
             f'if exist "{current_exe}" start "" "{current_exe}"\r\n'
             f'rmdir /s /q "{tmp_dir}" >nul 2>&1\r\n'
