@@ -613,6 +613,49 @@ class TestHotkeys(unittest.TestCase):
         self.assertFalse(host._try_trigger_hotkeys("F15", True))
         self.assertFalse(host._cursor_locked)
 
+    def test_input_host_async_hotkey_worker_stress(self) -> None:
+        sent_local: list[tuple[int, bool]] = []
+        done = threading.Event()
+        host = InputHost(input_port=0, host_name="PC-HOST")
+        host._active_idx = -1
+        host._local_backend = mock.Mock()
+
+        def _record(vk: int, scan: int, ext: bool, down: bool) -> None:
+            sent_local.append((vk, down))
+            if len(sent_local) >= 20:
+                done.set()
+
+        host._local_backend.key.side_effect = _record
+        host._local_backend.flush.return_value = 0
+        host.set_hotkeys([
+            {
+                "id": "hk_ctrl1",
+                "trigger": "Ctrl+1",
+                "only_when_on": [],
+                "actions": [
+                    {
+                        "type": "key_tap",
+                        "key": "G",
+                        "target_screens": ["PC-HOST"],
+                        "trigger_on": "press",
+                    }
+                ],
+            }
+        ])
+        worker = threading.Thread(target=host._action_worker_loop, daemon=True)
+        worker.start()
+        try:
+            for _ in range(10):
+                self.assertTrue(
+                    host._try_trigger_hotkeys("1", True, dispatch_async=True, mods={"Ctrl"})
+                )
+            self.assertTrue(done.wait(timeout=3.0))
+            self.assertEqual(len(sent_local), 20)
+        finally:
+            host._stop_event.set()
+            host._action_queue.put(None)
+            worker.join(timeout=2.0)
+
 
 if __name__ == "__main__":
     unittest.main()

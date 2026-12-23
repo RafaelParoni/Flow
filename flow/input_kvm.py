@@ -66,6 +66,11 @@ LLKHF_EXTENDED = 0x01
 LLMHF_INJECTED = 0x01
 VK_PAUSE = 0x13
 VK_SCROLL = 0x91
+VK_SHIFT = 0x10
+VK_CONTROL = 0x11
+VK_MENU = 0x12
+VK_LWIN = 0x5B
+VK_RWIN = 0x5C
 
 SM_CXSCREEN = 0
 SM_CYSCREEN = 1
@@ -131,6 +136,9 @@ kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 user32.GetSystemMetrics.argtypes = [ctypes.c_int]
 user32.GetSystemMetrics.restype = ctypes.c_int
+
+user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+user32.GetAsyncKeyState.restype = ctypes.c_short
 
 # SetCursorPos é usado SOMENTE no Host, para "estacionar" o cursor local (warp),
 # exatamente como o MSWindowsScreen::warpCursor do Input Leap. A injeção no Cliente
@@ -352,6 +360,8 @@ class InputHost:
         self._kb_hook = None
         self._mouse_cb = None
         self._kb_cb = None
+        self._action_queue: queue.SimpleQueue[Optional[tuple[dict, str]]] = queue.SimpleQueue()
+        self._action_thread: Optional[threading.Thread] = None
 
     def start(self) -> None:
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -360,11 +370,16 @@ class InputHost:
         srv.listen(16)
         srv.settimeout(1.0)
         self._server_sock = srv
-        threading.Thread(target=self._accept_loop, daemon=True).start()
-        threading.Thread(target=self._hook_loop, daemon=True).start()
+        self._action_thread = threading.Thread(
+            target=self._action_worker_loop, name="FlowHotkeyWorker", daemon=True
+        )
+        self._action_thread.start()
+        threading.Thread(target=self._accept_loop, name="FlowInputAccept", daemon=True).start()
+        threading.Thread(target=self._hook_loop, name="FlowInputHooks", daemon=True).start()
 
     def stop(self) -> None:
         self._stop_event.set()
+        self._action_queue.put(None)
         _restore_system_cursor()
         if self._hook_thread_id:
             user32.PostThreadMessageW(self._hook_thread_id, WM_QUIT, 0, 0)
@@ -484,78 +499,154 @@ class InputHost:
             for vk in reversed(vks):
                 emit_one(vk, False)
 
-    def _execute_hotkey_action(self, action: dict) -> None:
+    def _action_worker_loop(self) -> None:
+        """Executa ações de hotkey fora do callback WH_KEYBOARD_LL / WH_MOUSE_LL."""
+        while not self._stop_event.is_set():
+            item = self._action_queue.get()
+            if item is None:
+                break
+            action, cur_name = item
+            try:
+                self._execute_hotkey_action(action, origin_screen=cur_name)
+            except Exception as exc:
+                print(f"[ERRO ATALHO] {exc}")
+
+    def _get_live_mods(self) -> set[str]:
+        """Lê o estado real dos modificadores via GetAsyncKeyState (evita tecla presa)."""
+        mods: set[str] = set()
+        if user32.GetAsyncKeyState(VK_CONTROL) & 0x8000:
+            mods.add("Ctrl")
+        if user32.GetAsyncKeyState(VK_MENU) & 0x8000:
+            mods.add("Alt")
+        if user32.GetAsyncKeyState(VK_SHIFT) & 0x8000:
+            mods.add("Shift")
+        if (user32.GetAsyncKeyState(VK_LWIN) & 0x8000) or (
+            user32.GetAsyncKeyState(VK_RWIN) & 0x8000
+        ):
+            mods.add("Win")
+        return mods or self._active_mods
+
+    def _execute_hotkey_action(self, action: dict, origin_screen: Optional[str] = None) -> None:
         atype = action.get("type", "")
-        cur_name = self._current_screen_name()
+        log_msg: Optional[str] = None
 
-        if atype in ("key_down", "key_up", "key_tap"):
-            key_combo = str(action.get("key") or "").strip()
-            if not key_combo:
-                return
-            targets = action.get("target_screens") or []
-            if not targets:
-                targets = [cur_name]
-            for tname in targets:
-                self._send_key_combo_to_target(str(tname), key_combo, atype)
-            print(f"[ATALHO] {atype} '{key_combo}' -> {', '.join(str(t) for t in targets)}")
-            return
+        with self._screens_lock:
+            cur_name = origin_screen or self._current_screen_name()
 
-        if atype == "switch_to_screen":
-            target = str(action.get("target_screen") or "").strip()
-            if not target:
-                return
-            if target.lower() == self._host_name.lower():
-                if self._active_idx != -1:
-                    self._screens[self._active_idx].enqueue(pack_input_event(EV_LEAVE))
-                self._switch_to_host(self._center_x, self._center_y)
-            else:
-                idx = self._find_screen_index_by_name(target)
-                if idx is not None:
-                    if self._active_idx != -1 and self._active_idx != idx:
+            if atype in ("key_down", "key_up", "key_tap"):
+                key_combo = str(action.get("key") or "").strip()
+                if not key_combo:
+                    return
+                targets = action.get("target_screens") or []
+                if not targets:
+                    targets = [cur_name]
+                # Separa alvos locais e remotos para não segurar lock durante SendInput
+                local_targets: list[str] = []
+                remote_targets: list[tuple[_RemoteScreen, str]] = []
+                for tname in targets:
+                    tstr = str(tname)
+                    if tstr.lower() == self._host_name.lower():
+                        local_targets.append(tstr)
+                    else:
+                        idx = self._find_screen_index_by_name(tstr)
+                        if idx is not None:
+                            remote_targets.append((self._screens[idx], tstr))
+                log_msg = f"[ATALHO] {atype} '{key_combo}' -> {', '.join(str(t) for t in targets)}"
+            elif atype == "switch_to_screen":
+                target = str(action.get("target_screen") or "").strip()
+                if not target:
+                    return
+                if target.lower() == self._host_name.lower():
+                    if self._active_idx != -1:
                         self._screens[self._active_idx].enqueue(pack_input_event(EV_LEAVE))
+                    self._switch_to_host(self._center_x, self._center_y)
+                else:
+                    idx = self._find_screen_index_by_name(target)
+                    if idx is not None:
+                        if self._active_idx != -1 and self._active_idx != idx:
+                            self._screens[self._active_idx].enqueue(pack_input_event(EV_LEAVE))
+                        sc = self._screens[idx]
+                        self._last_client_name = sc.hostname
+                        self._switch_to_client(idx, sc.width // 2, sc.height // 2)
+                return
+            elif atype == "toggle_screen":
+                if self._active_idx == -1:
+                    if not self._screens:
+                        return
+                    idx = None
+                    if self._last_client_name:
+                        idx = self._find_screen_index_by_name(self._last_client_name)
+                    if idx is None:
+                        idx = 0
                     sc = self._screens[idx]
                     self._last_client_name = sc.hostname
                     self._switch_to_client(idx, sc.width // 2, sc.height // 2)
-            return
-
-        if atype == "toggle_screen":
-            if self._active_idx == -1:
-                if not self._screens:
-                    return
-                idx = None
-                if self._last_client_name:
-                    idx = self._find_screen_index_by_name(self._last_client_name)
-                if idx is None:
-                    idx = 0
-                sc = self._screens[idx]
-                self._last_client_name = sc.hostname
-                self._switch_to_client(idx, sc.width // 2, sc.height // 2)
+                else:
+                    self._last_client_name = self._screens[self._active_idx].hostname
+                    self._screens[self._active_idx].enqueue(pack_input_event(EV_LEAVE))
+                    self._switch_to_host(self._center_x, self._center_y)
+                return
+            elif atype == "switch_direction":
+                direction = str(action.get("direction") or "left").lower()
+                self._grid_transition(cur_name, direction, 0.5, 0.5)
+                return
+            elif atype == "lock_cursor":
+                mode = str(action.get("lock_mode") or "toggle").lower()
+                if mode == "toggle":
+                    self._cursor_locked = not self._cursor_locked
+                elif mode == "on":
+                    self._cursor_locked = True
+                elif mode == "off":
+                    self._cursor_locked = False
+                log_msg = f"[ATALHO] Travar cursor na tela: {'ON' if self._cursor_locked else 'OFF'}"
             else:
-                self._last_client_name = self._screens[self._active_idx].hostname
-                self._screens[self._active_idx].enqueue(pack_input_event(EV_LEAVE))
-                self._switch_to_host(self._center_x, self._center_y)
-            return
+                return
 
-        if atype == "switch_direction":
-            direction = str(action.get("direction") or "left").lower()
-            self._grid_transition(cur_name, direction, 0.5, 0.5)
-            return
+        if atype in ("key_down", "key_up", "key_tap"):
+            key_combo = str(action.get("key") or "").strip()
+            for tstr in local_targets:
+                self._send_key_combo_to_target(tstr, key_combo, atype)
+            for sc, tstr in remote_targets:
+                # Envia para cliente via fila do socket (não bloqueia)
+                mods, main_key = parse_key_combo(key_combo)
+                vks: list[int] = []
+                for m in ("Ctrl", "Alt", "Shift", "Win"):
+                    if m in mods:
+                        mvk = key_name_to_vk(m)
+                        if mvk is not None:
+                            vks.append(mvk)
+                if main_key:
+                    kvk = key_name_to_vk(main_key)
+                    if kvk is not None:
+                        vks.append(kvk)
+                if atype == "key_down":
+                    for vk in vks:
+                        sc.enqueue(pack_input_event(EV_KEY, vk, 0, 0, 1))
+                elif atype == "key_up":
+                    for vk in reversed(vks):
+                        sc.enqueue(pack_input_event(EV_KEY, vk, 0, 0, 0))
+                else:
+                    for vk in vks:
+                        sc.enqueue(pack_input_event(EV_KEY, vk, 0, 0, 1))
+                    for vk in reversed(vks):
+                        sc.enqueue(pack_input_event(EV_KEY, vk, 0, 0, 0))
 
-        if atype == "lock_cursor":
-            mode = str(action.get("lock_mode") or "toggle").lower()
-            if mode == "toggle":
-                self._cursor_locked = not self._cursor_locked
-            elif mode == "on":
-                self._cursor_locked = True
-            elif mode == "off":
-                self._cursor_locked = False
-            print(f"[ATALHO] Travar cursor na tela: {'ON' if self._cursor_locked else 'OFF'}")
+        if log_msg:
+            print(log_msg)
 
-    def _try_trigger_hotkeys(self, event_key: str, is_down: bool) -> bool:
+    def _try_trigger_hotkeys(
+        self,
+        event_key: str,
+        is_down: bool,
+        *,
+        dispatch_async: bool = False,
+        mods: Optional[set[str]] = None,
+    ) -> bool:
         if not self._hotkeys:
             return False
         phase = "press" if is_down else "release"
         cur_name = self._current_screen_name()
+        active_mods = self._active_mods if mods is None else mods
         matched = False
         for hk in self._hotkeys:
             trigger = str(hk.get("trigger") or "").strip()
@@ -563,11 +654,14 @@ class InputHost:
                 continue
             if not screen_allowed(hk.get("only_when_on"), cur_name):
                 continue
-            if not hotkey_matches_event(trigger, self._active_mods, event_key):
+            if not hotkey_matches_event(trigger, active_mods, event_key):
                 continue
             for action in hk.get("actions") or []:
                 if str(action.get("trigger_on") or "press") == phase:
-                    self._execute_hotkey_action(action)
+                    if dispatch_async:
+                        self._action_queue.put((dict(action), cur_name))
+                    else:
+                        self._execute_hotkey_action(action, origin_screen=cur_name)
                     matched = True
         return matched
 
@@ -594,16 +688,22 @@ class InputHost:
 
         def mouse_proc(nCode: int, wParam: int, lParam: int) -> int:
             if nCode >= 0:
-                info = ctypes.cast(lParam, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
-                if self._handle_mouse_event(wParam, info):
-                    return 1
+                try:
+                    info = ctypes.cast(lParam, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
+                    if self._handle_mouse_event(wParam, info):
+                        return 1
+                except Exception:
+                    _restore_system_cursor()
             return user32.CallNextHookEx(self._mouse_hook, nCode, wParam, lParam)
 
         def kb_proc(nCode: int, wParam: int, lParam: int) -> int:
             if nCode >= 0:
-                info = ctypes.cast(lParam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
-                if self._handle_key_event(wParam, info):
-                    return 1
+                try:
+                    info = ctypes.cast(lParam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
+                    if self._handle_key_event(wParam, info):
+                        return 1
+                except Exception:
+                    _restore_system_cursor()
             return user32.CallNextHookEx(self._kb_hook, nCode, wParam, lParam)
 
         self._mouse_cb = HOOKPROC(mouse_proc)
@@ -612,18 +712,20 @@ class InputHost:
         self._kb_hook = user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._kb_cb, None, 0)
 
         msg = wintypes.MSG()
-        while not self._stop_event.is_set():
-            if user32.GetMessageW(ctypes.byref(msg), None, 0, 0) <= 0:
-                break
-            user32.TranslateMessage(ctypes.byref(msg))
-            user32.DispatchMessageW(ctypes.byref(msg))
-
-        if self._mouse_hook:
-            user32.UnhookWindowsHookEx(self._mouse_hook)
-            self._mouse_hook = None
-        if self._kb_hook:
-            user32.UnhookWindowsHookEx(self._kb_hook)
-            self._kb_hook = None
+        try:
+            while not self._stop_event.is_set():
+                if user32.GetMessageW(ctypes.byref(msg), None, 0, 0) <= 0:
+                    break
+                user32.TranslateMessage(ctypes.byref(msg))
+                user32.DispatchMessageW(ctypes.byref(msg))
+        finally:
+            if self._mouse_hook:
+                user32.UnhookWindowsHookEx(self._mouse_hook)
+                self._mouse_hook = None
+            if self._kb_hook:
+                user32.UnhookWindowsHookEx(self._kb_hook)
+                self._kb_hook = None
+            _restore_system_cursor()
 
     def _find_screen_index_by_name(self, name: str) -> Optional[int]:
         for idx, s in enumerate(self._screens):
@@ -681,12 +783,19 @@ class InputHost:
             if self._active_idx == -1:
                 if wParam != WM_MOUSEMOVE:
                     if wParam in (WM_MBUTTONDOWN, WM_MBUTTONUP):
-                        self._try_trigger_hotkeys("MOUSE3", wParam == WM_MBUTTONDOWN)
+                        self._try_trigger_hotkeys(
+                            "MOUSE3",
+                            wParam == WM_MBUTTONDOWN,
+                            dispatch_async=True,
+                            mods=self._get_live_mods(),
+                        )
                     elif wParam in (WM_XBUTTONDOWN, WM_XBUTTONUP):
                         xbtn = (info.mouseData >> 16) & 0xFFFF
                         self._try_trigger_hotkeys(
                             MOUSE_TRIGGER_NAMES.get(4 if xbtn == 1 else 5, "MOUSE4"),
                             wParam == WM_XBUTTONDOWN,
+                            dispatch_async=True,
+                            mods=self._get_live_mods(),
                         )
                     return False
                 if self._cursor_locked:
@@ -817,7 +926,12 @@ class InputHost:
 
         with self._screens_lock:
             key_name = vk_to_key_name(info.vkCode)
-            if key_name and self._try_trigger_hotkeys(key_name, is_down):
+            if key_name and self._try_trigger_hotkeys(
+                key_name,
+                is_down,
+                dispatch_async=True,
+                mods=self._get_live_mods(),
+            ):
                 return True
 
             if self._active_idx == -1 or self._active_idx >= len(self._screens):
