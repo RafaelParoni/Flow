@@ -563,6 +563,13 @@ class TestHotkeys(unittest.TestCase):
         self.assertFalse(hotkey_matches_event("Ctrl+Alt+F13", {"Ctrl"}, "F13"))
         self.assertTrue(hotkey_matches_event("Mouse4", set(), "MOUSE4"))
 
+        # Teclas OEM/pontuação (ABNT2 e US): ' e `
+        self.assertIsNotNone(vk_to_key_name(0xC0))
+        self.assertIsNotNone(vk_to_key_name(0xDE))
+        self.assertTrue(hotkey_matches_event("Ctrl+'", {"Ctrl"}, "'"))
+        self.assertTrue(hotkey_matches_event("Ctrl+`", {"Ctrl"}, "`"))
+        self.assertTrue(hotkey_matches_event("Ctrl+'", {"Ctrl"}, "`"))
+
         self.assertTrue(screen_allowed([], "CLIENTE-2"))
         self.assertTrue(screen_allowed(["CLIENTE-2"], "CLIENTE-2"))
         self.assertFalse(screen_allowed(["CLIENTE-2"], "HOST"))

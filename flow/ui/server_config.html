@@ -1548,6 +1548,11 @@
         CapsLock: 'CAPSLOCK', NumLock: 'NUMLOCK', ScrollLock: 'SCROLLLOCK', Pause: 'PAUSE',
       };
       if (map[code]) return map[code];
+      if (key === 'Dead') {
+        if (code === 'Backquote') return '`';
+        if (code === 'Quote') return "'";
+        if (code === 'BracketLeft') return '´';
+      }
       if (key.length === 1) return key.toUpperCase();
       return null;
     }

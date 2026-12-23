@@ -2,7 +2,16 @@
 
 from __future__ import annotations
 
+import ctypes
+import sys
 from typing import Optional
+
+_IS_WIN = sys.platform == "win32"
+_MAPVK_VK_TO_CHAR = 2
+_user32 = ctypes.windll.user32 if _IS_WIN else None
+if _user32 is not None:
+    _user32.MapVirtualKeyW.argtypes = [ctypes.c_uint, ctypes.c_uint]
+    _user32.MapVirtualKeyW.restype = ctypes.c_uint
 
 # Complete VK lookup table (case-insensitive keys)
 KEY_NAME_TO_VK: dict[str, int] = {
@@ -49,11 +58,37 @@ for _c in range(ord("A"), ord("Z") + 1):
 for _n in range(1, 25):
     KEY_NAME_TO_VK[f"F{_n}"] = 0x6F + _n
 
+# OEM / Punctuation keys (US + ABNT2 common defaults)
+OEM_KEY_MAP: dict[str, int] = {
+    ";": 0xBA,
+    "Ç": 0xBA,
+    "=": 0xBB,
+    ",": 0xBC,
+    "-": 0xBD,
+    ".": 0xBE,
+    "/": 0xBF,
+    "`": 0xC0,
+    "BACKQUOTE": 0xC0,
+    "[": 0xDB,
+    "\\": 0xDC,
+    "]": 0xDD,
+    "'": 0xDE,
+    "QUOTE": 0xDE,
+    "´": 0xDB,
+    "~": 0xDE,
+}
+KEY_NAME_TO_VK.update(OEM_KEY_MAP)
+
 VK_TO_KEY_NAME: dict[int, str] = {
     vk: name
     for name, vk in KEY_NAME_TO_VK.items()
-    if name not in ("RETURN", "ESCAPE", "DEL", "CONTROL", "META", "SUPER")
+    if name not in ("RETURN", "ESCAPE", "DEL", "CONTROL", "META", "SUPER", "BACKQUOTE", "QUOTE", "Ç", "´", "~")
 }
+# Ensure OEM defaults have clear canonical names
+VK_TO_KEY_NAME.setdefault(0xC0, "`")
+VK_TO_KEY_NAME.setdefault(0xDE, "'")
+VK_TO_KEY_NAME.setdefault(0xC1, "/")
+VK_TO_KEY_NAME.setdefault(0xE2, "\\")
 
 MOD_VKS = {
     0x10: "Shift",
@@ -103,10 +138,27 @@ def parse_key_combo(combo: str) -> tuple[frozenset[str], Optional[str]]:
 def key_name_to_vk(name: str) -> Optional[int]:
     if not name:
         return None
-    return KEY_NAME_TO_VK.get(name.strip().upper())
+    up = name.strip().upper()
+    if up in KEY_NAME_TO_VK:
+        return KEY_NAME_TO_VK[up]
+    if _user32 is not None and len(up) == 1:
+        # Fallback for locale-specific single characters
+        res = _user32.VkKeyScanW(ord(name.strip()))
+        vk = res & 0xFF
+        if vk != 0xFF:
+            return vk
+    return None
 
 
 def vk_to_key_name(vk: int) -> Optional[str]:
+    # Prefer the static table for named keys (A-Z, 0-9, F1-F24, navigation, etc.)
+    if vk in VK_TO_KEY_NAME and vk not in range(0xBA, 0xE3):
+        return VK_TO_KEY_NAME[vk]
+    # For OEM/punctuation keys, ask Windows for the actual layout char (e.g. ABNT2 ' vs US `)
+    if _user32 is not None and 0xBA <= vk <= 0xE2:
+        ch = _user32.MapVirtualKeyW(vk, _MAPVK_VK_TO_CHAR) & 0x7FFF
+        if ch > 0x20:
+            return chr(ch).upper()
     return VK_TO_KEY_NAME.get(vk)
 
 
@@ -119,7 +171,19 @@ def hotkey_matches_event(
     req_mods, req_key = parse_key_combo(hotkey_trigger)
     if not req_key:
         return False
-    return req_key == event_key.upper() and req_mods == frozenset(active_mods)
+    ev = event_key.upper()
+    # Normalize aliases for quote/backquote across layouts
+    aliases = {"BACKQUOTE": "`", "QUOTE": "'"}
+    req_norm = aliases.get(req_key, req_key)
+    ev_norm = aliases.get(ev, ev)
+    if req_mods != frozenset(active_mods):
+        return False
+    if req_norm == ev_norm:
+        return True
+    # Extra tolerance for ABNT2 vs US key above Tab (' vs `)
+    if {req_norm, ev_norm} == {"'", "`"}:
+        return True
+    return False
 
 
 def screen_allowed(only_when_on: list[str] | None, current_screen: str) -> bool:
