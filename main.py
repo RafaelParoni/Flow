@@ -235,7 +235,28 @@ def main() -> int:
         default="default",
         help="Desktop alvo para --input-worker (winlogon ou default).",
     )
+    parser.add_argument(
+        "--register-startup",
+        action="store_true",
+        help="Registra FlowBootService e FlowLogon no Agendador de Tarefas.",
+    )
+    parser.add_argument(
+        "--unregister-startup",
+        action="store_true",
+        help="Remove FlowBootService e FlowLogon do Agendador de Tarefas.",
+    )
     args = parser.parse_args()
+
+    if args.register_startup:
+        from flow.win_service import register_startup_tasks
+
+        return 0 if register_startup_tasks() else 1
+
+    if args.unregister_startup:
+        from flow.win_service import unregister_startup_tasks
+
+        unregister_startup_tasks()
+        return 0
 
     if args.boot_service:
         from flow.win_service import run_boot_service_loop
@@ -250,8 +271,10 @@ def main() -> int:
     # Sem flags de CLI, abre a interface gráfica:
     # usa o visual HTML/CSS exato via pywebview (se instalado), senão Tkinter.
     if not args.cli and not args.role and not args.host:
+        from flow.win_service import set_high_priority
         from flow.webview_gui import is_webview_available, run_webview_gui
 
+        set_high_priority()
         if is_webview_available():
             return run_webview_gui()
         from flow.gui import run_gui
