@@ -527,7 +527,11 @@ def run_input_worker() -> int:
                 if comp is None or active_host_key != target_key:
                     if comp is not None:
                         comp.stop()
-                    comp = InputClient(host_ip=host_ip, input_port=cfg.input_port)
+                    comp = InputClient(
+                        host_ip=host_ip,
+                        input_port=cfg.input_port,
+                        pause_on_lock_screen=False,
+                    )
                     comp.hostname = cfg.pc_name
                     comp.start()
                     active_host_key = target_key

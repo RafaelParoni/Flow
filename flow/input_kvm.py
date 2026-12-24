@@ -429,6 +429,16 @@ class InputHost:
             hostname, version = decode_hello_identity(raw_name)
             screen = _RemoteScreen(conn, ip, hostname, w, h, version=version)
             with self._screens_lock:
+                # Remove conexão antiga duplicada do mesmo Cliente (ex.: transição GUI <-> Winlogon)
+                old_screens = [s for s in self._screens if s.hostname.lower() == screen.hostname.lower()]
+                for old in old_screens:
+                    old_idx = self._screens.index(old)
+                    self._screens.remove(old)
+                    if self._active_idx == old_idx:
+                        self._active_idx = -1
+                    elif self._active_idx > old_idx:
+                        self._active_idx -= 1
+                    old.close()
                 self._screens.append(screen)
                 idx = len(self._screens)
             ver_tag = f" v{version}" if version else " (versão desconhecida)"
@@ -1031,10 +1041,17 @@ class InputClient:
     decodifica e enfileira (não bloqueia); a injeção acontece na thread do injetor.
     """
 
-    def __init__(self, host_ip: str, input_port: int = 50508, mousekeys_mode: str = "always") -> None:
+    def __init__(
+        self,
+        host_ip: str,
+        input_port: int = 50508,
+        mousekeys_mode: str = "always",
+        pause_on_lock_screen: bool = True,
+    ) -> None:
         self.host_ip = host_ip
         self.input_port = input_port
         self.hostname = socket.gethostname()
+        self.pause_on_lock_screen = pause_on_lock_screen
         self.injector = InputInjector(mousekeys_mode=mousekeys_mode)
         self._stop_event = threading.Event()
         self._sock: Optional[socket.socket] = None
@@ -1070,14 +1087,28 @@ class InputClient:
         elif ev_type == EV_LEAVE:
             inj.leave()
 
+    def _is_locked_desktop(self) -> bool:
+        if not self.pause_on_lock_screen:
+            return False
+        try:
+            from flow.win_service import is_input_desktop_locked
+
+            return is_input_desktop_locked()
+        except Exception:
+            return False
+
     def _loop(self) -> None:
         while not self._stop_event.is_set():
+            if self._is_locked_desktop():
+                self._stop_event.wait(0.25)
+                continue
+
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             sock.settimeout(10.0)
             try:
                 sock.connect((self.host_ip, self.input_port))
                 sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-                sock.settimeout(None)
+                sock.settimeout(0.35)
                 self._sock = sock
 
                 vd = self.injector.refresh_desktop()
@@ -1089,7 +1120,13 @@ class InputClient:
                 )
 
                 while not self._stop_event.is_set():
-                    self._dispatch(*unpack_input_event(sock))
+                    if self._is_locked_desktop():
+                        print("[INPUT] Tela bloqueada detectada — cedendo controle ao worker SYSTEM (Winlogon).")
+                        break
+                    try:
+                        self._dispatch(*unpack_input_event(sock))
+                    except socket.timeout:
+                        continue
             except (OSError, ProtocolError) as exc:
                 if not self._stop_event.is_set():
                     print(f"[INPUT] Conexão com Host perdida ({exc}). Reconectando em 3s...")
@@ -1101,4 +1138,4 @@ class InputClient:
                     sock.close()
                 except OSError:
                     pass
-                self._stop_event.wait(3.0)
+                self._stop_event.wait(0.4 if self._is_locked_desktop() else 3.0)
