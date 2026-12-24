@@ -431,46 +431,49 @@ def _terminate_pid(pid: Optional[int]) -> None:
 # --------------------------------------------------------------------------- #
 def run_boot_service_loop() -> int:
     """
-    Runs at boot as NT AUTHORITY\\SYSTEM (HIGH priority).
-    Keeps a privileged Input worker running on Winlogon (lock screen / UAC).
+    Runs at boot in Session 0 as NT AUTHORITY\\SYSTEM (HIGH priority).
+
+    IMPORTANT: Session 0 cannot call OpenInputDesktop() to inspect Session 1's lock
+    screen! Instead, this daemon keeps ONE lightweight SYSTEM worker alive inside
+    the active console session on 'winsta0\\winlogon'. That worker runs inside the
+    console session, so IT accurately detects Winlogon vs Default and only connects
+    to the Host while the lock screen / login screen / UAC prompt is active.
     """
     from flow.config import load_shared_config
 
     set_high_priority()
-    _svc_log("FlowBootService iniciado.")
+    _svc_log("FlowBootService iniciado (Session 0).")
 
     worker_pid: Optional[int] = None
-    worker_desktop = ""
+    worker_session: Optional[int] = None
     last_state = ""
 
     try:
         while True:
             cfg = load_shared_config()
             wanted = cfg.enable_inputs and cfg.role == "client" and bool(cfg.host_ip.strip())
-            desk = get_active_input_desktop_name()
-            # Só sobe o worker SYSTEM quando realmente estiver no desktop seguro (Winlogon / screen-saver).
-            # Nunca assume 'winlogon' em caso de string vazia para não brigar com a GUI normal.
-            need_worker = wanted and desk in ("winlogon", "screen-saver")
+            session_id = int(_kernel32.WTSGetActiveConsoleSessionId())
+            valid_session = session_id != 0xFFFFFFFF
 
-            state = f"wanted={wanted} desk={desk}"
+            state = f"wanted={wanted} session={session_id} role={cfg.role} host={cfg.host_ip or '-'}"
             if state != last_state:
-                _svc_log(f"Estado: {state} (role={cfg.role}, host={cfg.host_ip or '-'})")
+                _svc_log(f"Estado: {state}")
                 last_state = state
 
-            if not need_worker:
+            if not wanted or not valid_session:
                 if _is_pid_running(worker_pid):
                     _terminate_pid(worker_pid)
-                    _svc_log("Worker encerrado (desktop normal ativo ou Input desativado).")
+                    _svc_log("Worker winlogon encerrado (Input desativado ou sem sessão ativa).")
                 worker_pid = None
-                worker_desktop = ""
-            elif not _is_pid_running(worker_pid) or worker_desktop != desk:
+                worker_session = None
+            elif not _is_pid_running(worker_pid) or worker_session != session_id:
                 if _is_pid_running(worker_pid):
                     _terminate_pid(worker_pid)
                     time.sleep(0.15)
-                worker_pid = _spawn_in_console_desktop(desk, f"--input-worker --desktop {desk}")
-                worker_desktop = desk if worker_pid else ""
+                worker_pid = _spawn_in_console_desktop("winlogon", "--input-worker --desktop winlogon")
+                worker_session = session_id if worker_pid else None
 
-            time.sleep(0.3)
+            time.sleep(1.0)
     except KeyboardInterrupt:
         pass
     finally:
@@ -480,24 +483,58 @@ def run_boot_service_loop() -> int:
 
 
 def run_input_worker() -> int:
-    """Headless Input-only worker running as SYSTEM on the Winlogon desktop."""
+    """
+    Headless Input-only worker running as SYSTEM on the Winlogon desktop inside the
+    active console session. Only connects to the Host while the secure desktop
+    (lock screen / login / password / UAC) is active; disconnects cleanly on Default
+    so it never conflicts with the user's normal Flow GUI.
+    """
     from flow.config import load_shared_config
     from flow.input_kvm import InputClient
 
     set_high_priority()
-    cfg = load_shared_config()
-    host_ip = cfg.host_ip.strip()
-    if cfg.role != "client" or not host_ip:
-        return 0
+    _svc_log("InputWorker iniciado no desktop winlogon.")
 
-    comp = InputClient(host_ip=host_ip, input_port=cfg.input_port)
-    comp.hostname = cfg.pc_name
-    comp.start()
+    comp: Optional[InputClient] = None
+    active_host_key: tuple[str, int] = ("", 0)
+    last_desk = ""
+
     try:
         while True:
-            time.sleep(1.0)
+            cfg = load_shared_config()
+            host_ip = cfg.host_ip.strip()
+            wanted = cfg.enable_inputs and cfg.role == "client" and bool(host_ip)
+            desk = get_active_input_desktop_name()
+            if desk != last_desk:
+                _svc_log(f"InputWorker desktop ativo: '{desk or '(inacessível)'}' (wanted={wanted})")
+                last_desk = desk
+
+            # Running inside winsta0\winlogon: when the user unlocks to 'default', stop
+            # InputClient so the GUI owns Input. When on 'winlogon' (or screen-saver /
+            # password / UAC), keep InputClient connected and active.
+            should_connect = wanted and desk != "default"
+            target_key = (host_ip, cfg.input_port)
+
+            if should_connect:
+                if comp is None or active_host_key != target_key:
+                    if comp is not None:
+                        comp.stop()
+                    comp = InputClient(host_ip=host_ip, input_port=cfg.input_port)
+                    comp.hostname = cfg.pc_name
+                    comp.start()
+                    active_host_key = target_key
+                    _svc_log(f"InputWorker conectado -> {host_ip}:{cfg.input_port}")
+            else:
+                if comp is not None:
+                    comp.stop()
+                    comp = None
+                    active_host_key = ("", 0)
+                    _svc_log("InputWorker pausado (desktop normal ativo).")
+
+            time.sleep(0.25)
     except KeyboardInterrupt:
         pass
     finally:
-        comp.stop()
+        if comp is not None:
+            comp.stop()
     return 0
