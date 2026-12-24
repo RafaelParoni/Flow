@@ -30,9 +30,10 @@ LOGON_TASK_NAME = "FlowLogon"
 CREATE_NO_WINDOW = 0x08000000
 
 TOKEN_ALL_ACCESS = 0x000F01FF
-SecurityIdentification = 2
+SecurityImpersonation = 2
 TokenPrimary = 1
 TokenSessionId = 12
+TokenUIAccess = 26
 HIGH_PRIORITY_CLASS = 0x00000080
 CREATE_UNICODE_ENVIRONMENT = 0x00000400
 DESKTOP_READOBJECTS = 0x0001
@@ -364,13 +365,20 @@ def _spawn_in_console_desktop(desktop_name: str, extra_args: str) -> Optional[in
     h_dup = wintypes.HANDLE()
     try:
         if not _advapi32.DuplicateTokenEx(
-            h_token, TOKEN_ALL_ACCESS, None, SecurityIdentification, TokenPrimary, ctypes.byref(h_dup)
+            h_token, TOKEN_ALL_ACCESS, None, SecurityImpersonation, TokenPrimary, ctypes.byref(h_dup)
         ):
             _svc_log(f"DuplicateTokenEx falhou: {ctypes.get_last_error()}")
             return None
 
         sess = wintypes.DWORD(session_id)
         _advapi32.SetTokenInformation(h_dup, TokenSessionId, ctypes.byref(sess), ctypes.sizeof(sess))
+
+        # Habilita UIAccess=1 no token SYSTEM para atravessar UIPI na tela de senha (LogonUI.exe)
+        ui_access = wintypes.DWORD(1)
+        if not _advapi32.SetTokenInformation(
+            h_dup, TokenUIAccess, ctypes.byref(ui_access), ctypes.sizeof(ui_access)
+        ):
+            _svc_log(f"Aviso: TokenUIAccess=1 falhou (erro {ctypes.get_last_error()}).")
 
         desktop_buf = ctypes.create_unicode_buffer(f"winsta0\\{desktop_name}")
         si = STARTUPINFOW()
