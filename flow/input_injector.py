@@ -25,7 +25,10 @@ import atexit
 import ctypes
 from ctypes import wintypes
 from dataclasses import dataclass
+import os
+from pathlib import Path
 import queue
+import tempfile
 import threading
 import time
 from typing import Optional, Protocol
@@ -189,6 +192,25 @@ user32.SetThreadDesktop.argtypes = [wintypes.HANDLE]
 user32.SetThreadDesktop.restype = wintypes.BOOL
 user32.CloseDesktop.argtypes = [wintypes.HANDLE]
 user32.CloseDesktop.restype = wintypes.BOOL
+user32.GetUserObjectInformationW.argtypes = [
+    wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD),
+]
+user32.GetUserObjectInformationW.restype = wintypes.BOOL
+
+_UOI_NAME = 2
+_last_inj_err_ts = 0.0
+
+
+def _injector_log(msg: str) -> None:
+    """Grava diagnóstico em %PROGRAMDATA%\\Flow\\injector.log (seguro mesmo sem admin)."""
+    try:
+        base = Path(os.environ.get("PROGRAMDATA") or tempfile.gettempdir()) / "Flow"
+        base.mkdir(parents=True, exist_ok=True)
+        ts = time.strftime("%Y-%m-%d %H:%M:%S")
+        with open(base / "injector.log", "a", encoding="utf-8") as f:
+            f.write(f"[{ts}] {msg}\n")
+    except OSError:
+        pass
 
 kernel32.GetCurrentThread.argtypes = []
 kernel32.GetCurrentThread.restype = wintypes.HANDLE
@@ -505,15 +527,23 @@ class SendInputBackend:
         self._pending.append(inp)
 
     def flush(self) -> int:
+        global _last_inj_err_ts
         n = len(self._pending)
         if n == 0:
             return 0
         arr = (INPUT * n)(*self._pending)
         self._pending.clear()
+        ctypes.set_last_error(0)
         sent = user32.SendInput(n, arr, ctypes.sizeof(INPUT))
-        if sent != n and not self._warned:
-            self._warned = True
-            print(f"[INPUT] SendInput injetou {sent}/{n} eventos (erro {ctypes.get_last_error()}).")
+        if sent != n:
+            err = ctypes.get_last_error()
+            now = time.monotonic()
+            if not self._warned:
+                self._warned = True
+                print(f"[INPUT] SendInput injetou {sent}/{n} eventos (erro {err}).")
+            if (now - _last_inj_err_ts) >= 1.0:
+                _last_inj_err_ts = now
+                _injector_log(f"SendInput injetou {sent}/{n} (erro={err})")
         return sent
 
 
@@ -657,46 +687,63 @@ class InputInjector:
     def wake(self) -> None:
         self._queue.put((_OP_WAKE, ()))
 
-        self._desktop_handle = None
-        self._last_sync_ts = 0.0
+    def _get_desktop_name(self, hdesk) -> str:
+        buf = ctypes.create_unicode_buffer(256)
+        needed = wintypes.DWORD(0)
+        if user32.GetUserObjectInformationW(hdesk, _UOI_NAME, buf, ctypes.sizeof(buf), ctypes.byref(needed)):
+            return buf.value.strip()
+        return ""
 
     def _sync_input_desktop(self, force: bool = False) -> None:
-        """Garante que a thread de injeção esteja anexada ao desktop ativo (Default/Winlogon/UAC)."""
+        """
+        Garante que a thread de injeção esteja anexada ao desktop ativo (Default/Winlogon/UAC).
+        Mantém o handle aberto e só fecha o anterior após aplicar o novo SetThreadDesktop.
+        """
         now = time.monotonic()
-        if not force and (now - self._last_sync_ts) < 0.25:
+        last_ts = getattr(self, "_last_sync_ts", 0.0)
+        if not force and (now - last_ts) < 0.25:
             return
         self._last_sync_ts = now
         try:
-            DESKTOP_READOBJECTS = 0x0001
-            DESKTOP_WRITEOBJECTS = 0x0080
-            DESKTOP_SWITCHDESKTOP = 0x0100
-            DESKTOP_HOOKCONTROL = 0x0004
-            DESKTOP_CREATEWINDOW = 0x0002
-            DESKTOP_CREATEMENU = 0x0004
-            DESKTOP_ENUMERATE = 0x0040
-            DESKTOP_JOURNALRECORD = 0x0010
-            DESKTOP_JOURNALPLAYBACK = 0x0020
-            access = (
-                DESKTOP_READOBJECTS
-                | DESKTOP_WRITEOBJECTS
-                | DESKTOP_SWITCHDESKTOP
-                | DESKTOP_HOOKCONTROL
-                | DESKTOP_CREATEWINDOW
-                | DESKTOP_CREATEMENU
-                | DESKTOP_ENUMERATE
-                | DESKTOP_JOURNALRECORD
-                | DESKTOP_JOURNALPLAYBACK
-            )
-            hdesk = user32.OpenInputDesktop(0, False, access)
+            DESKTOP_ALL_ACCESS = 0x01FF
+            DESKTOP_FALLBACK = 0x0001 | 0x0080 | 0x0100
+            ctypes.set_last_error(0)
+            hdesk = user32.OpenInputDesktop(0, False, DESKTOP_ALL_ACCESS)
             if not hdesk:
-                hdesk = user32.OpenInputDesktop(0, False, DESKTOP_READOBJECTS | DESKTOP_WRITEOBJECTS)
-            if hdesk:
-                try:
-                    user32.SetThreadDesktop(hdesk)
-                finally:
-                    user32.CloseDesktop(hdesk)
-        except Exception:
-            pass
+                hdesk = user32.OpenInputDesktop(0, False, DESKTOP_FALLBACK)
+            if not hdesk:
+                err = ctypes.get_last_error()
+                if force or getattr(self, "_last_desk_err", None) != f"open:{err}":
+                    self._last_desk_err = f"open:{err}"
+                    _injector_log(f"OpenInputDesktop falhou (erro={err})")
+                return
+
+            desk_name = self._get_desktop_name(hdesk)
+            prev_name = getattr(self, "_desktop_name", "")
+            prev_handle = getattr(self, "_desktop_handle", None)
+
+            if not force and desk_name and desk_name == prev_name and prev_handle:
+                user32.CloseDesktop(hdesk)
+                return
+
+            ctypes.set_last_error(0)
+            ok = bool(user32.SetThreadDesktop(hdesk))
+            if ok:
+                self._desktop_handle = hdesk
+                self._desktop_name = desk_name
+                self._last_desk_err = None
+                if prev_handle:
+                    user32.CloseDesktop(prev_handle)
+                if desk_name != prev_name or force:
+                    _injector_log(f"SetThreadDesktop OK -> '{desk_name or '?'}'")
+            else:
+                err = ctypes.get_last_error()
+                user32.CloseDesktop(hdesk)
+                if force or getattr(self, "_last_desk_err", None) != f"set:{err}:{desk_name}":
+                    self._last_desk_err = f"set:{err}:{desk_name}"
+                    _injector_log(f"SetThreadDesktop('{desk_name or '?'}') falhou (erro={err})")
+        except Exception as exc:
+            _injector_log(f"_sync_input_desktop exceção: {exc}")
 
     # ---------------- Thread de injeção ---------------- #
     def _run(self) -> None:
