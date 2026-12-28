@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Flow (Desligado)">
+  <rect x="6" y="6" width="116" height="116" rx="16" fill="#4a4945" />
+  <text
+    x="64"
+    y="78"
+    text-anchor="middle"
+    fill="#c9c7bf"
+    font-family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif"
+    font-weight="800"
+    font-size="40"
+    letter-spacing="-1.5"
+  >
+    Flow
+  </text>
+</svg>

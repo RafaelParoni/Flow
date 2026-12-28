@@ -3,7 +3,9 @@
 ; Depois abra este arquivo no Inno Setup e clique em Build -> Compile (ou rode .\build.ps1)
 
 #define MyAppName "Flow"
-#define MyAppVersion "1.5.12"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.6.2"
+#endif
 #define MyAppPublisher "RafaelParoni"
 #define MyAppURL "https://github.com/RafaelParoni/Flow"
 #define MyAppExeName "Flow.exe"

@@ -4,6 +4,9 @@ from PyInstaller.utils.hooks import collect_all
 
 datas = [
     ("flow/ui", "flow/ui"),
+    ("favicon.svg", "."),
+    ("faviconOff.svg", "."),
+    ("faviconCursorBlock.svg", "."),
     ("favicon.ico", "."),
     ("faviconOff.ico", "."),
     ("faviconCursorBlock.ico", "."),

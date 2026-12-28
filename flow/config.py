@@ -13,7 +13,7 @@ RUN_REG_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_REG_NAME = "Flow"
 
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "Nenhum")
-LANGUAGES = ("Português (BR)", "English")
+LANGUAGES = ("English", "Português (BR)", "Español")
 
 
 def get_config_dir() -> Path:
@@ -45,7 +45,8 @@ def get_shared_config_path() -> Path:
 @dataclass
 class FlowConfig:
     pc_name: str = ""
-    language: str = "Português (BR)"
+    language: str = "English"
+    language_selected: bool = False
     port: int = 50505  # Clipboard TCP; UDP = port+1, Audio = port+2, Input = port+3
     auto_start: bool = False
     start_minimized: bool = False
@@ -86,7 +87,8 @@ class FlowConfig:
         if self.log_level not in LOG_LEVELS:
             self.log_level = "INFO"
         if self.language not in LANGUAGES:
-            self.language = "Português (BR)"
+            self.language = "English"
+        self.language_selected = bool(self.language_selected)
         if self.role not in ("host", "client"):
             self.role = "host"
         try:

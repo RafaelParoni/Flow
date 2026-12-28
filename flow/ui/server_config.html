@@ -1,55 +1,95 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Flow — Configurações do servidor</title>
+  <title>Flow — Server settings</title>
   <link rel="icon" type="image/x-icon" href="../../favicon.ico" />
   <link rel="icon" type="image/png" href="../../Icon.png" />
+  <script src="./i18n.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
-    :root {
-      --bg-outer: #060b14;
-      --win-start: #0b1220;
-      --win-mid: #0f1b2e;
-      --win-end: #13253e;
+    :root,
+    [data-theme="dark"] {
+      --bg-page: #111110;
+      --bg-surface: #181816;
+      --bg-surface-muted: #1c1c19;
+      --bg-input: #141412;
 
-      --titlebar-bg: rgba(7, 13, 24, 0.85);
-      --panel-bg: rgba(11, 18, 32, 0.52);
-      --surface: rgba(255, 255, 255, 0.035);
-      --surface-hover: rgba(255, 255, 255, 0.068);
-      --surface-input: rgba(6, 12, 24, 0.62);
+      --border-subtle: #282724;
+      --border-strong: #3d3c37;
 
-      --border: rgba(255, 255, 255, 0.12);
-      --border-soft: rgba(255, 255, 255, 0.08);
-      --border-accent: rgba(56, 189, 248, 0.5);
+      --accent: #fc5a0f;
+      --accent-hover: #ff7433;
+      --accent-soft: rgba(252, 90, 15, 0.12);
+      --accent-border: rgba(252, 90, 15, 0.42);
 
-      --accent: #38bdf8;
-      --accent-strong: #0ea5e9;
-      --accent-hover: #7dd3fc;
-      --accent-dim: rgba(56, 189, 248, 0.14);
-      --accent-glow: rgba(56, 189, 248, 0.28);
+      --client-bg: #1c1c19;
+      --client-border: #4d4b44;
+      --client-text: #f3f2ee;
 
-      --client-bg: rgba(16, 185, 129, 0.16);
-      --client-border: rgba(52, 211, 153, 0.55);
-      --client-text: #a7f3d0;
+      --host-bg: rgba(252, 90, 15, 0.14);
+      --host-border: rgba(252, 90, 15, 0.72);
+      --host-text: #f3f2ee;
 
-      --host-bg: rgba(14, 165, 233, 0.22);
-      --host-border: rgba(56, 189, 248, 0.8);
-      --host-text: #e0f2fe;
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --warn-border: rgba(245, 158, 11, 0.7);
+      --warn-text: #fcd34d;
 
-      --text-primary: #f8fafc;
-      --text-secondary: #94a3b8;
-      --text-muted: #64748b;
+      --text-primary: #f3f2ee;
+      --text-secondary: #a19f97;
+      --text-muted: #76746d;
 
-      --danger: #f43f5e;
-      --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-      --font-mono: 'Cascadia Code', 'Consolas', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --danger: #e5484d;
+      --danger-soft: rgba(229, 72, 77, 0.14);
+      --danger-border: rgba(229, 72, 77, 0.42);
 
-      --radius-win: 12px;
-      --radius-card: 9px;
-      --radius-ctrl: 7px;
+      --modal-backdrop: rgba(17, 17, 16, 0.76);
+
+      --font-sans: 'Plus Jakarta Sans', 'Segoe UI Variable', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'IBM Plex Mono', 'Cascadia Code', 'Consolas', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+      --radius-xs: 2px;
+      --radius-sm: 4px;
+      --transition-fast: 0.16s ease;
+    }
+
+    [data-theme="light"] {
+      --bg-page: #f6f5f1;
+      --bg-surface: #ffffff;
+      --bg-surface-muted: #eceae3;
+      --bg-input: #f6f5f1;
+
+      --border-subtle: #dedcd4;
+      --border-strong: #c4c1b8;
+
+      --accent: #fc5a0f;
+      --accent-hover: #e04d0a;
+      --accent-soft: rgba(252, 90, 15, 0.08);
+      --accent-border: rgba(252, 90, 15, 0.35);
+
+      --client-bg: #eceae3;
+      --client-border: #a6a39a;
+      --client-text: #161614;
+
+      --host-bg: rgba(252, 90, 15, 0.1);
+      --host-border: rgba(252, 90, 15, 0.65);
+      --host-text: #161614;
+
+      --warn-bg: rgba(217, 119, 6, 0.12);
+      --warn-border: rgba(217, 119, 6, 0.6);
+      --warn-text: #92400e;
+
+      --text-primary: #161614;
+      --text-secondary: #595853;
+      --text-muted: #7c7a73;
+
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.08);
+      --danger-border: rgba(220, 38, 38, 0.35);
+
+      --modal-backdrop: rgba(22, 22, 20, 0.45);
     }
 
     html, body {
@@ -57,7 +97,7 @@
       height: 100%;
       overflow: hidden;
       font-family: var(--font-sans);
-      background: var(--win-start);
+      background: var(--bg-surface);
       color: var(--text-primary);
       font-size: 13px;
       line-height: 1.45;
@@ -67,19 +107,18 @@
     .window-frame {
       width: 100%;
       height: 100%;
-      background: linear-gradient(155deg, var(--win-start) 0%, var(--win-mid) 52%, var(--win-end) 100%);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-win);
-      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
       overflow: hidden;
       display: flex;
       flex-direction: column;
     }
 
     .titlebar {
-      height: 38px;
-      background: var(--titlebar-bg);
-      border-bottom: 1px solid var(--border-soft);
+      height: 40px;
+      background: var(--bg-page);
+      border-bottom: 1px solid var(--border-subtle);
       padding: 0 8px 0 14px;
       display: flex;
       align-items: center;
@@ -93,33 +132,33 @@
       align-items: center;
       gap: 9px;
       font-size: 12.5px;
-      font-weight: 500;
-      color: var(--text-secondary);
+      font-weight: 600;
+      color: var(--text-primary);
     }
 
-    .app-icon { width: 16px; height: 16px; color: var(--accent); flex-shrink: 0; }
+    .app-icon { width: 18px; height: 18px; flex-shrink: 0; display: inline-flex; }
     .win-controls { display: flex; align-items: center; gap: 2px; }
 
     .win-btn {
-      width: 34px;
+      width: 30px;
       height: 28px;
-      border: none;
-      border-radius: 6px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-xs);
       background: transparent;
-      color: var(--text-secondary);
-      font-size: 14px;
+      color: var(--text-muted);
+      font-size: 15px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: background 0.14s ease, color 0.14s ease;
+      transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
     }
 
-    .win-btn:hover { background: rgba(255, 255, 255, 0.08); color: var(--text-primary); }
-    .win-btn.close:hover { background: rgba(244, 63, 94, 0.85); color: #ffffff; }
+    .win-btn:hover { background: var(--bg-surface-muted); border-color: var(--border-subtle); color: var(--text-primary); }
+    .win-btn.close:hover { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
 
     .window-body {
-      padding: 16px 18px 18px;
+      padding: 14px 18px 16px;
       display: flex;
       flex-direction: column;
       flex: 1;
@@ -130,73 +169,75 @@
       display: flex;
       align-items: flex-end;
       gap: 4px;
-      padding-left: 2px;
       position: relative;
       z-index: 2;
       flex-shrink: 0;
     }
 
     .tab-btn {
-      font-family: var(--font-sans);
-      font-size: 12.5px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
       font-weight: 600;
-      color: var(--text-secondary);
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid var(--border-soft);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      background: var(--bg-surface-muted);
+      border: 1px solid var(--border-subtle);
       border-bottom: none;
-      border-radius: 7px 7px 0 0;
-      padding: 8px 16px;
+      border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+      padding: 8px 15px;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
     }
 
-    .tab-btn:hover:not(.active) { background: rgba(255, 255, 255, 0.07); color: var(--text-primary); }
+    .tab-btn:hover:not(.active) { background: var(--bg-page); color: var(--text-primary); border-color: var(--border-strong); }
 
     .tab-btn.active {
-      background: var(--accent-strong);
-      border-color: rgba(125, 211, 252, 0.7);
-      color: #ffffff;
-      padding-top: 9px;
+      background: var(--bg-page);
+      border-color: var(--border-strong);
+      border-top: 2px solid var(--accent);
+      color: var(--text-primary);
+      padding-top: 7px;
       padding-bottom: 9px;
       margin-bottom: -1px;
-      box-shadow: 0 -2px 14px rgba(14, 165, 233, 0.25);
     }
 
     .tab-panel-container {
-      background: var(--panel-bg);
-      border: 1px solid var(--border);
-      border-radius: 0 9px 9px 9px;
-      padding: 16px;
+      background: var(--bg-page);
+      border: 1px solid var(--border-strong);
+      border-radius: 0 var(--radius-xs) var(--radius-xs) var(--radius-xs);
+      padding: 15px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 13px;
       flex: 1;
       overflow-y: auto;
       min-height: 0;
     }
 
-    .tab-pane { display: none; flex-direction: column; gap: 13px; }
+    .tab-pane { display: none; flex-direction: column; gap: 12px; }
     .tab-pane.active { display: flex; }
 
     .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-card);
-      padding: 13px 16px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xs);
+      padding: 12px 15px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 9px;
     }
 
     .card-title {
-      font-size: 11px;
-      font-weight: 700;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
       text-transform: uppercase;
-      letter-spacing: 0.07em;
-      color: var(--text-secondary);
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
     }
 
     .card-header-row {
@@ -207,27 +248,27 @@
       flex-wrap: wrap;
     }
 
-    .card-desc { font-size: 12.5px; color: var(--text-secondary); }
-    .controls-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .card-desc { font-size: 12px; color: var(--text-secondary); }
+    .controls-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
     .field-label { font-size: 12.5px; color: var(--text-secondary); white-space: nowrap; }
     .select-wrap { position: relative; min-width: 195px; }
 
     .select-input, .text-input {
       width: 100%;
-      height: 34px;
+      height: 33px;
       font-family: var(--font-sans);
       font-size: 12.5px;
       color: var(--text-primary);
-      background: var(--surface-input);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-ctrl);
-      padding: 0 11px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xs);
+      padding: 0 10px;
       outline: none;
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      transition: border-color var(--transition-fast);
     }
 
-    .select-input { appearance: none; -webkit-appearance: none; padding-right: 30px; cursor: pointer; }
-    .select-input option { background: #0f1b2e; color: var(--text-primary); }
+    .select-input { appearance: none; -webkit-appearance: none; padding-right: 28px; cursor: pointer; }
+    .select-input option { background: var(--bg-surface); color: var(--text-primary); }
 
     .select-arrow {
       position: absolute;
@@ -238,24 +279,23 @@
       height: 0;
       border-left: 4px solid transparent;
       border-right: 4px solid transparent;
-      border-top: 5px solid var(--text-secondary);
+      border-top: 5px solid var(--text-muted);
       pointer-events: none;
     }
 
     .select-input:focus, .text-input:focus {
       border-color: var(--accent);
-      box-shadow: 0 0 0 3px var(--accent-dim);
     }
 
     .btn {
       font-family: var(--font-sans);
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 600;
-      height: 34px;
-      padding: 0 14px;
-      border-radius: var(--radius-ctrl);
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.055);
+      height: 33px;
+      padding: 0 13px;
+      border-radius: var(--radius-xs);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-muted);
       color: var(--text-primary);
       cursor: pointer;
       display: inline-flex;
@@ -263,23 +303,22 @@
       justify-content: center;
       gap: 6px;
       white-space: nowrap;
-      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.08s ease;
+      transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
     }
 
     .btn:hover:not(:disabled) {
-      background: rgba(56, 189, 248, 0.12);
-      border-color: var(--border-accent);
-      color: var(--accent-hover);
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
     }
 
-    .btn:active:not(:disabled) { transform: translateY(1px); }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-sm { height: 29px; padding: 0 11px; font-size: 12px; }
+    .btn-sm { height: 28px; padding: 0 10px; font-size: 11.5px; }
 
     .btn-danger:hover:not(:disabled) {
-      background: rgba(244, 63, 94, 0.14);
-      border-color: rgba(244, 63, 94, 0.45);
-      color: #fda4af;
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
+      color: var(--danger);
     }
 
     .add-client-bar {
@@ -288,7 +327,7 @@
       gap: 8px;
       flex-wrap: wrap;
       padding-top: 8px;
-      border-top: 1px solid var(--border-soft);
+      border-top: 1px solid var(--border-subtle);
     }
 
     .add-client-bar.open { display: flex; }
@@ -297,19 +336,19 @@
       width: auto;
       flex: 1;
       min-width: 150px;
-      height: 31px;
+      height: 30px;
       font-family: var(--font-mono);
       font-size: 12px;
     }
 
-    .screen-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+    .screen-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; }
 
     .grid-cell {
       aspect-ratio: 16 / 10;
       min-height: 58px;
-      border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.11);
-      background: rgba(6, 12, 24, 0.48);
+      border-radius: var(--radius-xs);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-input);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -318,23 +357,21 @@
       padding: 5px;
       cursor: pointer;
       user-select: none;
-      transition: border-color 0.14s ease, background 0.14s ease, transform 0.1s ease, box-shadow 0.14s ease;
+      transition: border-color var(--transition-fast), background var(--transition-fast);
     }
 
-    .grid-cell:hover { border-color: rgba(56, 189, 248, 0.42); background: rgba(56, 189, 248, 0.06); }
+    .grid-cell:hover { border-color: var(--accent-border); background: var(--accent-soft); }
 
     .grid-cell.drag-over {
       border-color: var(--accent);
-      background: rgba(56, 189, 248, 0.16);
-      box-shadow: 0 0 0 2px var(--accent-dim);
-      transform: scale(1.02);
+      background: var(--accent-soft);
     }
 
     .grid-cell.is-host {
       background: var(--host-bg);
       border-color: var(--host-border);
+      border-left: 3px solid var(--accent);
       color: var(--host-text);
-      box-shadow: 0 0 14px rgba(14, 165, 233, 0.18);
     }
 
     .grid-cell.is-client {
@@ -344,97 +381,95 @@
     }
 
     .grid-cell.is-version-mismatch {
-      border-color: rgba(251, 191, 36, 0.85);
-      background: rgba(251, 191, 36, 0.14);
-      color: #fde68a;
-      box-shadow: 0 0 12px rgba(251, 191, 36, 0.22);
+      border-color: var(--warn-border);
+      background: var(--warn-bg);
+      color: var(--warn-text);
     }
 
     .cell-ver-warn {
       font-family: var(--font-mono);
       font-size: 9px;
-      font-weight: 700;
-      color: #fcd34d;
+      font-weight: 600;
+      color: var(--warn-text);
       margin-top: 2px;
     }
 
-    .cell-name { font-size: 11px; font-weight: 700; letter-spacing: 0.01em; line-height: 1.25; word-break: break-word; }
-    .cell-sub { font-size: 9.5px; font-weight: 600; opacity: 0.85; margin-top: 2px; letter-spacing: 0.03em; }
-    .grid-hint { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+    .cell-name { font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.25; word-break: break-word; }
+    .cell-sub { font-family: var(--font-mono); font-size: 9px; font-weight: 500; opacity: 0.78; margin-top: 2px; letter-spacing: 0.03em; }
+    .grid-hint { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted); margin-top: 2px; }
 
-    .client-list { display: flex; flex-direction: column; gap: 9px; }
+    .client-list { display: flex; flex-direction: column; gap: 8px; }
 
     .client-row {
-      background: rgba(6, 12, 24, 0.42);
-      border: 1px solid var(--border-soft);
-      border-radius: 8px;
-      padding: 12px 15px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xs);
+      padding: 11px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 14px;
       flex-wrap: wrap;
-      transition: border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+      transition: border-color var(--transition-fast), opacity var(--transition-fast);
     }
 
-    .client-row:hover { border-color: rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.035); }
-    .client-row.is-muted, .client-row.is-disabled { opacity: 0.62; }
-    .client-meta { display: flex; flex-direction: column; gap: 3px; min-width: 170px; }
+    .client-row:hover { border-color: var(--border-strong); }
+    .client-row.is-muted, .client-row.is-disabled { opacity: 0.58; }
+    .client-meta { display: flex; flex-direction: column; gap: 4px; min-width: 170px; }
     .client-title-line { display: flex; align-items: center; gap: 8px; }
 
     .status-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #22d3ee;
-      box-shadow: 0 0 7px rgba(34, 211, 238, 0.7);
+      width: 6px;
+      height: 6px;
+      border-radius: 1px;
+      background: var(--accent);
       flex-shrink: 0;
     }
 
-    .status-dot.off { background: var(--text-muted); box-shadow: none; }
+    .status-dot.off { background: var(--text-muted); }
     .client-name { font-size: 13px; font-weight: 700; color: var(--text-primary); }
 
     .ip-badge {
       font-family: var(--font-mono);
       font-size: 11px;
-      color: var(--accent-hover);
-      background: var(--accent-dim);
-      border: 1px solid rgba(56, 189, 248, 0.25);
-      border-radius: 5px;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      border-radius: var(--radius-xs);
       padding: 1px 6px;
       width: fit-content;
     }
 
     .audio-controls { display: flex; align-items: center; gap: 12px; flex: 1; justify-content: flex-end; min-width: 240px; }
     .vu-meter { display: flex; align-items: flex-end; gap: 2.5px; height: 18px; width: 38px; flex-shrink: 0; }
-    .vu-bar { flex: 1; height: 4px; border-radius: 2px; background: var(--accent); opacity: 0.9; transition: height 0.14s ease, background 0.14s ease; }
+    .vu-bar { flex: 1; height: 4px; border-radius: 1px; background: var(--accent); opacity: 0.92; transition: height 0.14s ease, background 0.14s ease; }
 
     .mute-btn {
       width: 32px;
       height: 32px;
-      border-radius: 7px;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.05);
+      border-radius: var(--radius-xs);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-muted);
       color: var(--text-primary);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       flex-shrink: 0;
-      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+      transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
     }
 
-    .mute-btn:hover { border-color: var(--border-accent); color: var(--accent-hover); }
-    .mute-btn.muted { background: rgba(244, 63, 94, 0.14); border-color: rgba(244, 63, 94, 0.45); color: #fda4af; }
+    .mute-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .mute-btn.muted { background: var(--danger-soft); border-color: var(--danger-border); color: var(--danger); }
     .slider-wrap { flex: 1; max-width: 210px; display: flex; align-items: center; }
 
     .vol-slider {
       appearance: none;
       -webkit-appearance: none;
       width: 100%;
-      height: 5px;
-      border-radius: 999px;
-      background: rgba(148, 163, 184, 0.25);
+      height: 4px;
+      border-radius: 1px;
+      background: var(--border-strong);
       outline: none;
       cursor: pointer;
     }
@@ -442,12 +477,11 @@
     .vol-slider::-webkit-slider-thumb {
       appearance: none;
       -webkit-appearance: none;
-      width: 15px;
-      height: 15px;
-      border-radius: 50%;
+      width: 13px;
+      height: 13px;
+      border-radius: var(--radius-xs);
       background: var(--accent);
-      border: 2px solid #0b1220;
-      box-shadow: 0 0 8px var(--accent-glow);
+      border: 2px solid var(--bg-surface);
       cursor: pointer;
       transition: transform 0.1s ease;
     }
@@ -457,56 +491,57 @@
     .clip-controls { display: flex; align-items: center; gap: 14px; }
 
     .state-pill {
-      font-size: 11.5px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
       font-weight: 600;
-      padding: 3px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 3px 9px;
+      border-radius: var(--radius-xs);
+      border: 1px solid var(--border-subtle);
       color: var(--text-muted);
-      background: rgba(255, 255, 255, 0.03);
+      background: var(--bg-surface-muted);
       white-space: nowrap;
     }
 
-    .state-pill.active { color: var(--accent-hover); border-color: rgba(56, 189, 248, 0.38); background: var(--accent-dim); }
+    .state-pill.active { color: var(--accent); border-color: var(--accent-border); background: var(--accent-soft); }
     .switch { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
     .switch input { position: absolute; opacity: 0; pointer-events: none; }
 
     .switch-track {
-      width: 38px;
-      height: 21px;
-      border-radius: 999px;
-      background: rgba(100, 116, 139, 0.45);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      width: 30px;
+      height: 16px;
+      border-radius: var(--radius-xs);
+      background: var(--border-subtle);
       position: relative;
-      transition: background 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+      transition: background var(--transition-fast);
     }
 
     .switch-thumb {
       position: absolute;
       top: 2px;
       left: 2px;
-      width: 15px;
-      height: 15px;
-      border-radius: 50%;
-      background: #cbd5e1;
-      transition: transform 0.18s ease, background 0.18s ease;
+      width: 12px;
+      height: 12px;
+      border-radius: 1px;
+      background: #ffffff;
+      transition: transform var(--transition-fast);
     }
 
     .switch input:checked + .switch-track {
-      background: var(--accent-strong);
-      border-color: rgba(56, 189, 248, 0.6);
-      box-shadow: 0 0 10px var(--accent-glow);
+      background: var(--accent);
     }
 
-    .switch input:checked + .switch-track .switch-thumb { transform: translateX(17px); background: #ffffff; }
+    .switch input:checked + .switch-track .switch-thumb { transform: translateX(14px); }
 
     .empty-msg {
       text-align: center;
       color: var(--text-muted);
-      padding: 26px 12px;
-      font-size: 12.5px;
-      border: 1px dashed var(--border);
-      border-radius: 8px;
+      padding: 24px 12px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-xs);
     }
 
     .footer-bar {
@@ -514,55 +549,56 @@
       align-items: center;
       justify-content: flex-end;
       gap: 10px;
-      padding-top: 14px;
+      padding-top: 12px;
       flex-shrink: 0;
     }
 
     .btn-ghost {
       font-family: var(--font-sans);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 600;
       color: var(--text-secondary);
-      background: transparent;
-      border: 1px solid transparent;
-      border-radius: var(--radius-ctrl);
-      padding: 9px 18px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xs);
+      padding: 8px 18px;
       cursor: pointer;
-      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
     }
 
-    .btn-ghost:hover { background: var(--surface-hover); border-color: var(--border); color: var(--text-primary); }
+    .btn-ghost:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
     .btn-primary {
-      font-family: var(--font-sans);
-      font-size: 13px;
-      font-weight: 700;
-      color: #062133;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #ffffff;
       background: var(--accent);
-      border: 1px solid rgba(125, 211, 252, 0.75);
-      border-radius: var(--radius-ctrl);
-      padding: 9px 30px;
+      border: 1px solid var(--accent);
+      border-radius: var(--radius-xs);
+      padding: 8px 28px;
       cursor: pointer;
-      box-shadow: 0 4px 16px rgba(56, 189, 248, 0.28);
-      transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.08s ease;
+      transition: background var(--transition-fast), border-color var(--transition-fast);
     }
 
-    .btn-primary:hover { background: var(--accent-hover); box-shadow: 0 6px 22px rgba(56, 189, 248, 0.42); }
-    .btn-primary:active { transform: translateY(1px); }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 
     .toast {
       position: fixed;
-      bottom: 22px;
+      bottom: 20px;
       left: 50%;
       transform: translateX(-50%) translateY(10px);
-      background: #0f1b2e;
+      background: var(--bg-surface);
       color: var(--text-primary);
-      border: 1px solid var(--border-accent);
-      border-radius: 8px;
-      padding: 9px 18px;
-      font-size: 12.5px;
-      font-weight: 600;
-      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.65);
+      border: 1px solid var(--accent-border);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--radius-xs);
+      padding: 8px 16px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 500;
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.18s ease, transform 0.18s ease;
@@ -581,9 +617,9 @@
     }
 
     .hk-col {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-card);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xs);
       padding: 12px;
       display: flex;
       flex-direction: column;
@@ -601,25 +637,25 @@
     }
 
     .hk-item {
-      background: rgba(6, 12, 24, 0.5);
-      border: 1px solid var(--border-soft);
-      border-radius: 7px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xs);
       padding: 8px 10px;
       cursor: pointer;
       display: flex;
       flex-direction: column;
       gap: 2px;
-      transition: border-color 0.14s ease, background 0.14s ease;
+      transition: border-color var(--transition-fast), background var(--transition-fast);
     }
 
-    .hk-item:hover { border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.06); }
-    .hk-item.active { border-color: var(--accent); background: rgba(14, 165, 233, 0.16); }
+    .hk-item:hover { border-color: var(--border-strong); background: var(--bg-surface-muted); }
+    .hk-item.active { border-color: var(--accent-border); border-left: 3px solid var(--accent); background: var(--accent-soft); }
 
     .hk-item-key {
       font-family: var(--font-mono);
       font-size: 12px;
-      font-weight: 700;
-      color: var(--accent-hover);
+      font-weight: 600;
+      color: var(--accent);
     }
 
     .hk-item-meta { font-size: 11px; color: var(--text-muted); }
@@ -634,14 +670,14 @@
     .hk-capture-input {
       flex: 1;
       min-width: 140px;
-      height: 34px;
+      height: 33px;
       font-family: var(--font-mono);
-      font-size: 12.5px;
-      font-weight: 700;
+      font-size: 12px;
+      font-weight: 600;
       color: var(--text-primary);
-      background: var(--surface-input);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-ctrl);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xs);
       padding: 0 11px;
       text-align: center;
       outline: none;
@@ -650,9 +686,8 @@
 
     .hk-capture-input.capturing {
       border-color: var(--accent);
-      background: rgba(14, 165, 233, 0.16);
-      box-shadow: 0 0 0 3px var(--accent-dim);
-      color: var(--accent-hover);
+      background: var(--accent-soft);
+      color: var(--accent);
     }
 
     .hk-screen-chips {
@@ -666,22 +701,23 @@
       align-items: center;
       gap: 6px;
       padding: 4px 9px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: rgba(6, 12, 24, 0.45);
+      border-radius: var(--radius-xs);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-input);
       color: var(--text-secondary);
-      font-size: 11.5px;
+      font-family: var(--font-mono);
+      font-size: 11px;
       cursor: pointer;
       user-select: none;
     }
 
-    .hk-chip input { accent-color: var(--accent-strong); cursor: pointer; }
-    .hk-chip.selected { border-color: var(--border-accent); background: var(--accent-dim); color: var(--host-text); }
+    .hk-chip input { accent-color: var(--accent); cursor: pointer; }
+    .hk-chip.selected { border-color: var(--accent-border); background: var(--accent-soft); color: var(--text-primary); }
 
     .action-row {
-      background: rgba(6, 12, 24, 0.46);
-      border: 1px solid var(--border-soft);
-      border-radius: 7px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xs);
       padding: 8px 10px;
       display: flex;
       align-items: center;
@@ -691,13 +727,15 @@
 
     .action-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .action-row-title { font-size: 12px; font-weight: 600; color: var(--text-primary); }
-    .action-row-sub { font-size: 11px; color: var(--text-muted); }
+    .action-row-sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted); }
 
     /* ---- Action Editor Modal ---- */
     .modal-backdrop {
       position: fixed;
       inset: 0;
-      background: rgba(4, 8, 16, 0.72);
+      background: var(--modal-backdrop);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
       display: none;
       align-items: center;
       justify-content: center;
@@ -710,11 +748,11 @@
     .modal-card {
       width: 100%;
       max-width: 470px;
-      background: linear-gradient(155deg, #0c1627 0%, #102036 100%);
-      border: 1px solid var(--border-accent);
-      border-radius: 11px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--radius-sm);
       padding: 16px 18px;
-      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.75);
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -723,10 +761,10 @@
     }
 
     .modal-title {
-      font-size: 13px;
+      font-size: 13.5px;
       font-weight: 700;
       color: var(--text-primary);
-      border-bottom: 1px solid var(--border-soft);
+      border-bottom: 1px solid var(--border-subtle);
       padding-bottom: 8px;
     }
 
@@ -749,34 +787,35 @@
 
     .radio-row input[type="radio"],
     .modal-check input[type="checkbox"] {
-      accent-color: var(--accent-strong);
+      accent-color: var(--accent);
       width: 14px;
       height: 14px;
       cursor: pointer;
     }
 
     .modal-group {
-      border: 1px solid var(--border-soft);
-      border-radius: 8px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xs);
       padding: 10px 12px;
       display: flex;
       flex-direction: column;
       gap: 8px;
-      background: rgba(6, 12, 24, 0.3);
+      background: var(--bg-page);
     }
 
     .modal-group-title {
-      font-size: 11px;
-      font-weight: 700;
-      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-muted);
       text-transform: uppercase;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.06em;
     }
 
     .modal-screens-box {
-      border: 1px solid var(--border);
-      border-radius: 7px;
-      background: var(--surface-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xs);
+      background: var(--bg-input);
       padding: 8px 10px;
       display: flex;
       flex-direction: column;
@@ -801,7 +840,7 @@
       justify-content: flex-end;
       gap: 8px;
       padding-top: 6px;
-      border-top: 1px solid var(--border-soft);
+      border-top: 1px solid var(--border-subtle);
     }
   </style>
 </head>
@@ -811,29 +850,31 @@
 
     <header class="titlebar pywebview-drag-region">
       <div class="titlebar-left">
-        <img src="../../Icon.png" alt="" class="app-icon" style="border-radius: 4px; object-fit: contain;" />
-        <span id="win-title">Flow — Configurações do servidor</span>
+        <span class="app-icon" aria-hidden="true">
+          <img src="../../favicon.svg" alt="" width="18" height="18" style="display: block;" />
+        </span>
+        <span id="win-title" data-i18n="srv.win_title">Flow — Server settings</span>
       </div>
 
       <div class="win-controls">
-        <button class="win-btn" title="Minimizar" onclick="handleMinimize()">−</button>
-        <button class="win-btn close" title="Fechar" onclick="handleClose()">×</button>
+        <button class="win-btn" data-i18n-title="tip.minimize" title="Minimize" onclick="handleMinimize()">−</button>
+        <button class="win-btn close" data-i18n-title="tip.close" title="Close" onclick="handleClose()">×</button>
       </div>
     </header>
 
     <div class="window-body">
 
-      <nav class="tab-bar" role="tablist" aria-label="Configurações do servidor">
-        <button class="tab-btn active" role="tab" aria-selected="true" data-tab="input" onclick="switchTab('input')">
-          Input (Telas)
+      <nav class="tab-bar" role="tablist" aria-label="Server settings">
+        <button class="tab-btn active" role="tab" aria-selected="true" data-tab="input" onclick="switchTab('input')" data-i18n="srv.tab_input">
+          Input (Screens)
         </button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-tab="hotkeys" onclick="switchTab('hotkeys')">
-          Atalhos
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="hotkeys" onclick="switchTab('hotkeys')" data-i18n="srv.tab_hotkeys">
+          Hotkeys
         </button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-tab="audio" onclick="switchTab('audio')">
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="audio" onclick="switchTab('audio')" data-i18n="srv.tab_audio">
           Audio
         </button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-tab="clipboard" onclick="switchTab('clipboard')">
+        <button class="tab-btn" role="tab" aria-selected="false" data-tab="clipboard" onclick="switchTab('clipboard')" data-i18n="srv.tab_clipboard">
           Clipboarding
         </button>
       </nav>
@@ -842,36 +883,36 @@
 
         <section id="pane-input" class="tab-pane active" role="tabpanel">
           <div class="card">
-            <h2 class="card-title">Monitores deste host</h2>
-            <div id="monitors-summary" style="font-size: 13px; color: var(--text-primary);">
-              Detectando monitores...
+            <h2 class="card-title" data-i18n="srv.monitors_title">This host monitors</h2>
+            <div id="monitors-summary" style="font-size: 13px; color: var(--text-primary);" data-i18n="srv.detecting_monitors">
+              Detecting monitors...
             </div>
           </div>
 
           <div class="card">
-            <h2 class="card-title">Telas</h2>
+            <h2 class="card-title" data-i18n="srv.screens_title">Screens</h2>
             <div class="controls-row">
-              <label for="screen-select" class="field-label">Tela para posicionar:</label>
+              <label for="screen-select" class="field-label" data-i18n="srv.screen_to_place">Screen to place:</label>
               <div class="select-wrap">
                 <select id="screen-select" class="select-input"></select>
                 <span class="select-arrow" aria-hidden="true"></span>
               </div>
-              <button type="button" class="btn" onclick="toggleAddClientBar()">+ Adicionar Cliente</button>
-              <button type="button" class="btn btn-danger" onclick="removeSelectedClient()">Remover</button>
+              <button type="button" class="btn" onclick="toggleAddClientBar()" data-i18n="srv.add_client">+ Add Client</button>
+              <button type="button" class="btn btn-danger" onclick="removeSelectedClient()" data-i18n="srv.remove">Remove</button>
             </div>
 
             <div id="add-client-bar" class="add-client-bar">
-              <input id="new-client-name" type="text" class="text-input" placeholder="Nome do PC (ex: NOTEBOOK-LINUX)" />
-              <input id="new-client-ip" type="text" class="text-input" placeholder="IP opcional (ex: 192.168.15.125)" />
-              <button type="button" class="btn btn-sm" onclick="confirmAddClient()">Adicionar</button>
-              <button type="button" class="btn btn-sm btn-danger" onclick="toggleAddClientBar(false)">Cancelar</button>
+              <input id="new-client-name" type="text" class="text-input" data-i18n-placeholder="srv.new_client_name" placeholder="PC name (e.g. LAPTOP-WORK)" />
+              <input id="new-client-ip" type="text" class="text-input" data-i18n-placeholder="srv.new_client_ip" placeholder="Optional IP (e.g. 192.168.15.125)" />
+              <button type="button" class="btn btn-sm" onclick="confirmAddClient()" data-i18n="srv.add">Add</button>
+              <button type="button" class="btn btn-sm btn-danger" onclick="toggleAddClientBar(false)" data-i18n="srv.cancel">Cancel</button>
             </div>
           </div>
 
           <div class="card">
-            <h2 class="card-title">Posição das telas (3×6)</h2>
-            <div id="screen-grid" class="screen-grid" aria-label="Grade de posição das telas 3 por 6"></div>
-            <p class="grid-hint">Clique em uma célula vazia para posicionar • Arraste para mover/trocar • Botão direito limpa</p>
+            <h2 class="card-title" data-i18n="srv.grid_title">Screen layout (3×6)</h2>
+            <div id="screen-grid" class="screen-grid" aria-label="Screen grid 3 by 6"></div>
+            <p class="grid-hint" data-i18n="srv.grid_hint">Click an empty cell to place • Drag to move/swap • Right-click clears</p>
           </div>
         </section>
 
@@ -879,35 +920,36 @@
           <div class="hk-layout">
             <div class="hk-col">
               <div class="card-header-row">
-                <h2 class="card-title">Atalhos (Hotkeys)</h2>
+                <h2 class="card-title" data-i18n="hk.title">Hotkeys</h2>
                 <div class="controls-row" style="gap: 6px;">
-                  <button type="button" class="btn btn-sm" onclick="addHotkey()">+ Novo</button>
-                  <button type="button" class="btn btn-sm btn-danger" onclick="removeSelectedHotkey()">Remover</button>
+                  <button type="button" class="btn btn-sm" onclick="addHotkey()" data-i18n="hk.new">+ New</button>
+                  <button type="button" class="btn btn-sm btn-danger" onclick="removeSelectedHotkey()" data-i18n="srv.remove">Remove</button>
                 </div>
               </div>
               <div id="hk-list" class="hk-list"></div>
             </div>
 
             <div class="hk-col" id="hk-editor-col">
-              <div id="hk-editor-empty" class="empty-msg" style="margin: auto 0;">
-                Crie ou selecione um atalho à esquerda para configurar a tecla e suas ações.
+              <div id="hk-editor-empty" class="empty-msg" style="margin: auto 0;" data-i18n="hk.empty_editor">
+                Create or select a hotkey on the left to configure its trigger and actions.
               </div>
               <div id="hk-editor-body" style="display: none; flex-direction: column; gap: 11px; flex: 1;">
                 <div class="card" style="padding: 10px 12px; gap: 8px;">
-                  <h3 class="card-title">Tecla de gatilho (até F22 ou mouse)</h3>
+                  <h3 class="card-title" data-i18n="hk.trigger_title">Trigger key (up to F22 or mouse)</h3>
                   <div class="hk-capture-row">
                     <input
                       id="hk-trigger-input"
                       type="text"
                       readonly
                       class="hk-capture-input"
-                      placeholder="Clique e aperte uma tecla..."
+                      data-i18n-placeholder="hk.trigger_placeholder"
+                      placeholder="Click and press a key..."
                       onclick="startCapture('trigger')"
                       onmousedown="handleMouseCapture(event, 'trigger')"
                     />
                     <div class="select-wrap" style="min-width: 110px;">
                       <select id="hk-trigger-quick" class="select-input" style="height: 34px;" onchange="applyQuickTrigger(this.value)">
-                        <option value="">Rápido...</option>
+                        <option value="" data-i18n="hk.quick">Quick...</option>
                       </select>
                       <span class="select-arrow" aria-hidden="true"></span>
                     </div>
@@ -915,15 +957,15 @@
                 </div>
 
                 <div class="card" style="padding: 10px 12px; gap: 7px;">
-                  <h3 class="card-title">Funciona somente quando estiver em</h3>
-                  <p class="card-desc" style="font-size: 11.5px;">Nenhuma marcada = funciona em qualquer tela (Host ou Clientes).</p>
+                  <h3 class="card-title" data-i18n="hk.when_on_title">Only active when on</h3>
+                  <p class="card-desc" style="font-size: 11.5px;" data-i18n="hk.when_on_desc">None checked = works on any screen (Host or Clients).</p>
                   <div id="hk-when-on-chips" class="hk-screen-chips"></div>
                 </div>
 
                 <div class="card" style="padding: 10px 12px; gap: 8px; flex: 1;">
                   <div class="card-header-row">
-                    <h3 class="card-title">Ações do atalho</h3>
-                    <button type="button" class="btn btn-sm" onclick="openActionModal(-1)">+ Nova ação</button>
+                    <h3 class="card-title" data-i18n="hk.actions_title">Hotkey actions</h3>
+                    <button type="button" class="btn btn-sm" onclick="openActionModal(-1)" data-i18n="hk.new_action">+ New action</button>
                   </div>
                   <div id="hk-actions-list" style="display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 165px;"></div>
                 </div>
@@ -936,12 +978,12 @@
           <div class="card">
             <div class="card-header-row">
               <div>
-                <h2 class="card-title">Áudio dos clientes</h2>
-                <p class="card-desc">Controle de volume individual dos clientes conectados (cada cliente é um PC)</p>
+                <h2 class="card-title" data-i18n="audio.title">Client audio</h2>
+                <p class="card-desc" data-i18n="audio.desc">Individual volume control for connected clients (each client is a PC)</p>
               </div>
               <div class="controls-row">
-                <button type="button" class="btn btn-sm" onclick="setAllAudioMuted(false)">Ouvir todos</button>
-                <button type="button" class="btn btn-sm" onclick="setAllAudioMuted(true)">Silenciar todos</button>
+                <button type="button" class="btn btn-sm" onclick="setAllAudioMuted(false)" data-i18n="audio.unmute_all">Listen all</button>
+                <button type="button" class="btn btn-sm" onclick="setAllAudioMuted(true)" data-i18n="audio.mute_all">Mute all</button>
               </div>
             </div>
           </div>
@@ -953,12 +995,12 @@
           <div class="card">
             <div class="card-header-row">
               <div>
-                <h2 class="card-title">Sincronização de Clipboarding</h2>
-                <p class="card-desc">Gerencie a sincronização da área de transferência entre o Host e cada cliente</p>
+                <h2 class="card-title" data-i18n="clip.title">Clipboard synchronization</h2>
+                <p class="card-desc" data-i18n="clip.desc">Manage clipboard sync between the Host and each client</p>
               </div>
               <div class="controls-row">
-                <button type="button" class="btn btn-sm" onclick="setAllClipboard(true)">Ativar todos</button>
-                <button type="button" class="btn btn-sm" onclick="setAllClipboard(false)">Desativar todos</button>
+                <button type="button" class="btn btn-sm" onclick="setAllClipboard(true)" data-i18n="clip.enable_all">Enable all</button>
+                <button type="button" class="btn btn-sm" onclick="setAllClipboard(false)" data-i18n="clip.disable_all">Disable all</button>
               </div>
             </div>
           </div>
@@ -969,8 +1011,8 @@
       </div>
 
       <footer class="footer-bar">
-        <button type="button" class="btn-ghost" onclick="handleClose()">Fechar</button>
-        <button type="button" class="btn-primary" onclick="saveSettings()">Salvar</button>
+        <button type="button" class="btn-ghost" onclick="handleClose()" data-i18n="srv.close">Close</button>
+        <button type="button" class="btn-primary" onclick="saveSettings()" data-i18n="srv.save">Save</button>
       </footer>
 
     </div>
@@ -978,12 +1020,12 @@
 
   <div id="action-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="action-modal-title">
     <div class="modal-card">
-      <div id="action-modal-title" class="modal-title">Escolha a ação a ser executada</div>
+      <div id="action-modal-title" class="modal-title" data-i18n="act.modal_title">Choose action to perform</div>
 
       <div class="modal-group">
-        <div class="radio-row"><label><input type="radio" name="act-type" value="key_down" onchange="updateActionModalState()" /> Pressione a tecla de atalho</label></div>
-        <div class="radio-row"><label><input type="radio" name="act-type" value="key_up" onchange="updateActionModalState()" /> Solte a tecla de atalho</label></div>
-        <div class="radio-row"><label><input type="radio" name="act-type" value="key_tap" onchange="updateActionModalState()" /> Pressione e solte a tecla de atalho</label></div>
+        <div class="radio-row"><label><input type="radio" name="act-type" value="key_down" onchange="updateActionModalState()" /> <span data-i18n="act.key_down">Press hotkey</span></label></div>
+        <div class="radio-row"><label><input type="radio" name="act-type" value="key_up" onchange="updateActionModalState()" /> <span data-i18n="act.key_up">Release hotkey</span></label></div>
+        <div class="radio-row"><label><input type="radio" name="act-type" value="key_tap" onchange="updateActionModalState()" /> <span data-i18n="act.key_tap">Press and release hotkey</span></label></div>
 
         <div class="hk-capture-row" id="act-key-row">
           <input
@@ -991,14 +1033,15 @@
             type="text"
             readonly
             class="hk-capture-input"
-            placeholder="Clique e aperte tecla/mouse..."
+            data-i18n-placeholder="act.key_placeholder"
+            placeholder="Click and press key/mouse..."
             onclick="handleCaptureInputClick(event, 'action')"
             onmousedown="handleMouseCapture(event, 'action')"
             oncontextmenu="event.preventDefault()"
           />
           <div class="select-wrap" style="min-width: 118px;">
             <select id="act-key-quick" class="select-input" style="height: 34px;" onchange="applyQuickActionKey(this.value)">
-              <option value="">Rápido...</option>
+              <option value="" data-i18n="hk.quick">Quick...</option>
             </select>
             <span class="select-arrow" aria-hidden="true"></span>
           </div>
@@ -1006,26 +1049,26 @@
 
         <label class="modal-check" id="act-only-targets-wrap">
           <input type="checkbox" id="act-only-targets" onchange="updateActionModalState()" />
-          somente nessas telas
+          <span data-i18n="act.only_screens">only on these screens</span>
         </label>
         <div id="act-target-screens" class="modal-screens-box disabled"></div>
       </div>
 
       <div class="modal-group">
         <div class="radio-row">
-          <label><input type="radio" name="act-type" value="switch_to_screen" onchange="updateActionModalState()" /> Mude para tela</label>
+          <label><input type="radio" name="act-type" value="switch_to_screen" onchange="updateActionModalState()" /> <span data-i18n="act.switch_screen">Switch to screen</span></label>
           <div class="select-wrap" style="min-width: 165px;">
             <select id="act-switch-screen" class="select-input" style="height: 30px;"></select>
             <span class="select-arrow" aria-hidden="true"></span>
           </div>
         </div>
         <div class="radio-row">
-          <label><input type="radio" name="act-type" value="lock_cursor" onchange="updateActionModalState()" /> Travar cursor na tela</label>
+          <label><input type="radio" name="act-type" value="lock_cursor" onchange="updateActionModalState()" /> <span data-i18n="act.lock_cursor">Lock cursor on screen</span></label>
           <div class="select-wrap" style="min-width: 135px;">
             <select id="act-lock-mode" class="select-input" style="height: 30px;">
-              <option value="toggle">alternar</option>
-              <option value="on">ativar</option>
-              <option value="off">desativar</option>
+              <option value="toggle" data-i18n="hk.lock_toggle">toggle</option>
+              <option value="on" data-i18n="hk.lock_on">enable</option>
+              <option value="off" data-i18n="hk.lock_off">disable</option>
             </select>
             <span class="select-arrow" aria-hidden="true"></span>
           </div>
@@ -1033,16 +1076,16 @@
       </div>
 
       <div class="modal-group">
-        <div class="modal-group-title">Essa ação é executada quando</div>
+        <div class="modal-group-title" data-i18n="act.when_title">This action runs when</div>
         <div class="controls-row" style="gap: 18px;">
-          <label class="modal-check"><input type="radio" name="act-trigger-on" value="press" checked /> a tecla de atalho é pressionada</label>
-          <label class="modal-check"><input type="radio" name="act-trigger-on" value="release" /> a tecla de atalho é solta</label>
+          <label class="modal-check"><input type="radio" name="act-trigger-on" value="press" checked /> <span data-i18n="act.when_press">the hotkey is pressed</span></label>
+          <label class="modal-check"><input type="radio" name="act-trigger-on" value="release" /> <span data-i18n="act.when_release">the hotkey is released</span></label>
         </div>
       </div>
 
       <div class="modal-footer">
-        <button type="button" class="btn-ghost" style="padding: 7px 16px;" onclick="closeActionModal()">Cancel</button>
-        <button type="button" class="btn-primary" style="padding: 7px 26px;" onclick="confirmActionModal()">OK</button>
+        <button type="button" class="btn-ghost" style="padding: 7px 16px;" onclick="closeActionModal()" data-i18n="srv.cancel">Cancel</button>
+        <button type="button" class="btn-primary" style="padding: 7px 26px;" onclick="confirmActionModal()" data-i18n="act.ok">OK</button>
       </div>
     </div>
   </div>
@@ -1057,7 +1100,12 @@
     let HOST_ID = 'HOST';
     let HOST_VERSION = '';
     let hostMonitorCount = 1;
+    let hostMonitorsData = [];
     let clients = [];
+
+    function t(key, vars) {
+      return window.FlowI18n ? window.FlowI18n.t(key, vars) : key;
+    }
     let grid = Array(TOTAL_CELLS).fill(null);
     let hotkeys = [];
     let selectedHotkeyIdx = -1;
@@ -1136,25 +1184,25 @@
           const subEl = document.createElement('div');
           subEl.className = 'cell-sub';
           if (isHost) {
-            subEl.textContent = `HOST • ${hostMonitorCount} mon.${HOST_VERSION ? ' • v' + HOST_VERSION : ''}`;
+            subEl.textContent = `${t('srv.cell_host', { count: hostMonitorCount })}${HOST_VERSION ? ' • v' + HOST_VERSION : ''}`;
           } else {
             const clientObj = clients.find(c => c.id === screenId);
             if (clientObj && clientObj.versionMismatch) {
               cell.classList.add('is-version-mismatch');
-              subEl.textContent = 'VERSÃO DIFERENTE';
+              subEl.textContent = t('srv.cell_ver_diff');
               const verEl = document.createElement('div');
               verEl.className = 'cell-ver-warn';
               verEl.textContent = clientObj.version === 'desconhecida'
-                ? 'desatualizado'
+                ? t('srv.cell_outdated')
                 : `v${clientObj.version} ≠ v${HOST_VERSION}`;
               cell.appendChild(nameEl);
               cell.appendChild(subEl);
               cell.appendChild(verEl);
               nameEl._appended = true;
             } else if (clientObj && clientObj.version) {
-              subEl.textContent = `CLIENTE • v${clientObj.version}`;
+              subEl.textContent = `${t('srv.cell_client')} • v${clientObj.version}`;
             } else {
-              subEl.textContent = 'CLIENTE';
+              subEl.textContent = t('srv.cell_client');
             }
           }
 
@@ -1177,7 +1225,7 @@
           if (existingIdx !== -1) grid[existingIdx] = null;
           grid[idx] = selected;
           renderGrid();
-          showToast(`${selected} posicionado`);
+          showToast(t('srv.toast_placed', { name: selected }));
         });
 
         cell.addEventListener('contextmenu', e => {
@@ -1186,7 +1234,7 @@
             const removed = grid[idx];
             grid[idx] = null;
             renderGrid();
-            showToast(`${removed} removido da grade`);
+            showToast(t('srv.toast_removed_grid', { name: removed }));
           }
         });
 
@@ -1226,24 +1274,24 @@
       const rawName = nameInput.value.trim().toUpperCase().replace(/\s+/g, '-');
       const rawIp = ipInput.value.trim() || '—';
 
-      if (!rawName) { showToast('Informe o nome do cliente'); nameInput.focus(); return; }
+      if (!rawName) { showToast(t('srv.toast_need_name')); nameInput.focus(); return; }
       if (rawName === HOST_ID || clients.some(c => c.id === rawName)) {
-        showToast('Esse PC já existe na lista'); nameInput.focus(); return;
+        showToast(t('srv.toast_exists')); nameInput.focus(); return;
       }
 
       clients.push({ id: rawName, ip: rawIp, volume: 80, muted: false, clipboardEnabled: true });
       toggleAddClientBar(false);
       renderAll(rawName);
-      showToast(`Cliente ${rawName} adicionado!`);
+      showToast(t('srv.toast_client_added', { name: rawName }));
     }
 
     function removeSelectedClient() {
       const selected = document.getElementById('screen-select').value;
-      if (selected === HOST_ID) { showToast('O Host não pode ser removido'); return; }
+      if (selected === HOST_ID) { showToast(t('srv.toast_host_no_remove')); return; }
       clients = clients.filter(c => c.id !== selected);
       grid = grid.map(cell => (cell === selected ? null : cell));
       renderAll(HOST_ID);
-      showToast(`Cliente ${selected} removido`);
+      showToast(t('srv.toast_client_removed', { name: selected }));
     }
 
     function getSpeakerIcon(muted) {
@@ -1257,7 +1305,7 @@
       const container = document.getElementById('audio-client-list');
       container.innerHTML = '';
       if (clients.length === 0) {
-        container.innerHTML = `<div class="empty-msg">Nenhum cliente cadastrado. Adicione um cliente na aba "Input (Telas)".</div>`;
+        container.innerHTML = `<div class="empty-msg">${t('audio.empty')}</div>`;
         return;
       }
       clients.forEach((client, idx) => {
@@ -1276,7 +1324,7 @@
             <div class="vu-meter" data-vu="${idx}" aria-hidden="true">
               <span class="vu-bar"></span><span class="vu-bar"></span><span class="vu-bar"></span><span class="vu-bar"></span><span class="vu-bar"></span>
             </div>
-            <button type="button" class="mute-btn ${effectivelyMuted ? 'muted' : ''}" title="${effectivelyMuted ? 'Ativar áudio' : 'Silenciar'}" onclick="toggleClientMute(${idx})">
+            <button type="button" class="mute-btn ${effectivelyMuted ? 'muted' : ''}" title="${effectivelyMuted ? t('audio.tip_unmute') : t('audio.tip_mute')}" onclick="toggleClientMute(${idx})">
               ${getSpeakerIcon(effectivelyMuted)}
             </button>
             <div class="slider-wrap">
@@ -1319,7 +1367,7 @@
         pushClientAudio(c);
       });
       renderAudioList();
-      showToast(muted ? 'Todos os clientes silenciados' : 'Áudio ativado para todos');
+      showToast(muted ? t('audio.toast_muted_all') : t('audio.toast_unmuted_all'));
     }
 
     setInterval(() => {
@@ -1329,11 +1377,11 @@
         const bars = meter.querySelectorAll('.vu-bar');
         const active = client && !client.muted && client.volume > 0;
         bars.forEach(bar => {
-          if (!active) { bar.style.height = '3px'; bar.style.background = '#475569'; }
+          if (!active) { bar.style.height = '3px'; bar.style.background = 'var(--border-strong)'; }
           else {
             const h = Math.max(4, Math.round((Math.random() * 14 + 3) * (client.volume / 100)));
             bar.style.height = `${h}px`;
-            bar.style.background = h > 13 ? '#7dd3fc' : '#38bdf8';
+            bar.style.background = h > 13 ? 'var(--accent-hover)' : 'var(--accent)';
           }
         });
       });
@@ -1343,7 +1391,7 @@
       const container = document.getElementById('clipboard-client-list');
       container.innerHTML = '';
       if (clients.length === 0) {
-        container.innerHTML = `<div class="empty-msg">Nenhum cliente cadastrado. Adicione um cliente na aba "Input (Telas)".</div>`;
+        container.innerHTML = `<div class="empty-msg">${t('audio.empty')}</div>`;
         return;
       }
       clients.forEach((client, idx) => {
@@ -1359,8 +1407,8 @@
             <span class="ip-badge">${client.ip || '—'}</span>
           </div>
           <div class="clip-controls">
-            <span class="state-pill ${on ? 'active' : ''}">${on ? 'Sincronização ativa' : 'Desativada'}</span>
-            <label class="switch" title="${on ? 'Desativar sincronização' : 'Ativar sincronização'}">
+            <span class="state-pill ${on ? 'active' : ''}">${on ? t('clip.active') : t('clip.disabled')}</span>
+            <label class="switch" title="${on ? t('clip.tip_disable') : t('clip.tip_enable')}">
               <input type="checkbox" ${on ? 'checked' : ''} onchange="toggleClientClipboard(${idx}, this.checked)" />
               <span class="switch-track"><span class="switch-thumb"></span></span>
             </label>
@@ -1380,7 +1428,7 @@
       clients[idx].clipboardEnabled = enabled;
       pushClientClipboard(clients[idx]);
       renderClipboardList();
-      showToast(`${clients[idx].id}: clipboard ${enabled ? 'ativado' : 'desativado'}`);
+      showToast(t('clip.toast_one', { name: clients[idx].id, state: t(enabled ? 'features.on' : 'features.off') }));
     }
 
     function setAllClipboard(enabled) {
@@ -1389,7 +1437,7 @@
         pushClientClipboard(c);
       });
       renderClipboardList();
-      showToast(enabled ? 'Sincronização ativada para todos' : 'Sincronização desativada para todos');
+      showToast(enabled ? t('clip.toast_all_on') : t('clip.toast_all_off'));
     }
 
     function pushHotkeys() {
@@ -1423,7 +1471,7 @@
       selectedHotkeyIdx = hotkeys.length - 1;
       pushHotkeys();
       renderHotkeys();
-      showToast('Novo atalho criado');
+      showToast(t('hk.toast_created'));
     }
 
     function removeSelectedHotkey() {
@@ -1432,7 +1480,7 @@
       selectedHotkeyIdx = hotkeys.length ? Math.min(selectedHotkeyIdx, hotkeys.length - 1) : -1;
       pushHotkeys();
       renderHotkeys();
-      showToast('Atalho removido');
+      showToast(t('hk.toast_removed'));
     }
 
     function selectHotkey(idx) {
@@ -1456,19 +1504,19 @@
     }
 
     function formatActionSummary(act) {
-      const t = act.type;
+      const tType = act.type;
       const where = (act.target_screens && act.target_screens.length)
-        ? ` em: ${act.target_screens.join(', ')}`
-        : ' (tela atual)';
-      if (t === 'key_down') return `Pressionar ${act.key || '—'}${where}`;
-      if (t === 'key_up') return `Soltar ${act.key || '—'}${where}`;
-      if (t === 'key_tap') return `Pressionar e soltar ${act.key || '—'}${where}`;
-      if (t === 'switch_to_screen') return `Mudar para tela ${act.target_screen || '—'}`;
-      if (t === 'lock_cursor') {
-        const modeMap = { toggle: 'alternar', on: 'ativar', off: 'desativar' };
-        return `Travar cursor na tela (${modeMap[act.lock_mode] || act.lock_mode})`;
+        ? t('hk.on_screens', { screens: act.target_screens.join(', ') })
+        : t('hk.current_screen');
+      if (tType === 'key_down') return t('hk.sum_down', { key: act.key || '—', where });
+      if (tType === 'key_up') return t('hk.sum_up', { key: act.key || '—', where });
+      if (tType === 'key_tap') return t('hk.sum_tap', { key: act.key || '—', where });
+      if (tType === 'switch_to_screen') return t('hk.sum_switch', { screen: act.target_screen || '—' });
+      if (tType === 'lock_cursor') {
+        const modeMap = { toggle: t('hk.lock_toggle'), on: t('hk.lock_on'), off: t('hk.lock_off') };
+        return t('hk.sum_lock', { mode: modeMap[act.lock_mode] || act.lock_mode });
       }
-      return t;
+      return tType;
     }
 
     function renderHotkeys() {
@@ -1479,7 +1527,7 @@
       listEl.innerHTML = '';
 
       if (hotkeys.length === 0) {
-        listEl.innerHTML = `<div class="empty-msg" style="padding: 14px 8px;">Nenhum atalho configurado.</div>`;
+        listEl.innerHTML = `<div class="empty-msg" style="padding: 14px 8px;">${t('hk.empty_list')}</div>`;
         selectedHotkeyIdx = -1;
       } else if (selectedHotkeyIdx < 0 || selectedHotkeyIdx >= hotkeys.length) {
         selectedHotkeyIdx = 0;
@@ -1490,11 +1538,11 @@
         item.className = `hk-item ${idx === selectedHotkeyIdx ? 'active' : ''}`;
         const scope = (hk.only_when_on && hk.only_when_on.length)
           ? hk.only_when_on.join(', ')
-          : 'Qualquer tela';
+          : t('hk.any_screen');
         const actCount = (hk.actions || []).length;
         item.innerHTML = `
-          <div class="hk-item-key">${hk.trigger || '(sem tecla)'}</div>
-          <div class="hk-item-meta">${scope} • ${actCount} ação(ões)</div>
+          <div class="hk-item-key">${hk.trigger || t('hk.no_key')}</div>
+          <div class="hk-item-meta">${scope} • ${t('hk.actions_count', { count: actCount })}</div>
         `;
         item.onclick = () => selectHotkey(idx);
         listEl.appendChild(item);
@@ -1536,19 +1584,19 @@
       actionsEl.innerHTML = '';
       const actions = hk.actions || [];
       if (actions.length === 0) {
-        actionsEl.innerHTML = `<div class="empty-msg" style="padding: 12px;">Sem ações. Clique em "+ Nova ação".</div>`;
+        actionsEl.innerHTML = `<div class="empty-msg" style="padding: 12px;">${t('hk.empty_actions')}</div>`;
       } else {
         actions.forEach((act, aIdx) => {
           const row = document.createElement('div');
           row.className = 'action-row';
-          const phase = act.trigger_on === 'release' ? 'ao soltar' : 'ao pressionar';
+          const phase = act.trigger_on === 'release' ? t('hk.exec_release') : t('hk.exec_press');
           row.innerHTML = `
             <div class="action-row-main">
               <div class="action-row-title">${formatActionSummary(act)}</div>
-              <div class="action-row-sub">Executa ${phase}</div>
+              <div class="action-row-sub">${phase}</div>
             </div>
             <div class="controls-row" style="gap: 5px; flex-wrap: nowrap;">
-              <button type="button" class="btn btn-sm" onclick="openActionModal(${aIdx})">Editar</button>
+              <button type="button" class="btn btn-sm" onclick="openActionModal(${aIdx})">${t('hk.edit')}</button>
               <button type="button" class="btn btn-sm btn-danger" onclick="removeHotkeyAction(${aIdx})">×</button>
             </div>
           `;
@@ -1571,7 +1619,7 @@
       captureSawNonMod = false;
       const el = document.getElementById(target === 'trigger' ? 'hk-trigger-input' : 'act-key-input');
       el.classList.add('capturing');
-      el.value = 'Aperte uma tecla...';
+      el.value = t('hk.press_key');
     }
 
     function stopCapture() {
@@ -1734,7 +1782,7 @@
       const isKey = type === 'key_down' || type === 'key_up' || type === 'key_tap';
       const key = document.getElementById('act-key-input').value.trim();
       if (isKey && !key) {
-        showToast('Defina uma tecla para a ação (ex: F13)');
+        showToast(t('hk.toast_need_key'));
         return;
       }
       const onlyTargets = isKey && document.getElementById('act-only-targets').checked;
@@ -1760,7 +1808,7 @@
       closeActionModal();
       pushHotkeys();
       renderHotkeys();
-      showToast('Ação salva!');
+      showToast(t('hk.toast_action_saved'));
     }
 
     async function saveSettings() {
@@ -1775,10 +1823,10 @@
 
       if (api()) {
         const res = await api().save_server_settings({ input_grid: gridMap, clients, hotkeys });
-        if (res && res.ok) showToast('Configurações salvas! Reinicie o Host para aplicar a grade.');
-        else showToast((res && res.error) || 'Erro ao salvar');
+        if (res && res.ok) showToast(t('srv.saved_restart'));
+        else showToast((res && res.error) || t('cfg.save_error'));
       } else {
-        showToast('Configurações salvas com sucesso!');
+        showToast(t('srv.saved_ok'));
       }
     }
 
@@ -1793,17 +1841,25 @@
       renderClipboardList();
     }
 
+    function renderMonitorsSummary() {
+      const monText = (hostMonitorsData || [])
+        .map(m => `#${m.index} ${m.width}×${m.height}${m.is_primary ? ' ' + t('srv.primary') : ''}`)
+        .join(', ');
+      document.getElementById('monitors-summary').innerHTML =
+        `${t('srv.monitors_detected', { count: hostMonitorCount })} <span style="color: var(--accent); font-family: var(--font-mono); font-size: 12px;">${monText}</span>`;
+    }
+
     async function hydrate() {
       if (!api()) { renderAll(HOST_ID); return; }
       const data = await api().get_server_settings();
+      if (window.FlowI18n && data.language) {
+        window.FlowI18n.setLanguage(data.language, true);
+      }
       HOST_ID = data.host_id || 'HOST';
       HOST_VERSION = data.host_version || '';
-      hostMonitorCount = (data.monitors && data.monitors.length) || 1;
-      const monText = (data.monitors || [])
-        .map(m => `#${m.index} ${m.width}×${m.height}${m.is_primary ? ' (Principal)' : ''}`)
-        .join(', ');
-      document.getElementById('monitors-summary').innerHTML =
-        `${hostMonitorCount} monitor(es) detectado(s): <span style="color: var(--accent-hover); font-family: var(--font-mono); font-size: 12.5px;">${monText}</span>`;
+      hostMonitorsData = data.monitors || [];
+      hostMonitorCount = hostMonitorsData.length || 1;
+      renderMonitorsSummary();
 
       clients = data.clients || [];
       hotkeys = Array.isArray(data.hotkeys) ? data.hotkeys : [];
@@ -1818,6 +1874,22 @@
       });
       renderAll(HOST_ID);
     }
+
+    window.onLanguageChanged = function() {
+      if (hostMonitorsData.length > 0) renderMonitorsSummary();
+      renderAll();
+    };
+
+    function syncTheme() {
+      let saved = 'dark';
+      try { saved = localStorage.getItem('flow-theme') || 'dark'; } catch (_) {}
+      document.documentElement.setAttribute('data-theme', saved === 'light' ? 'light' : 'dark');
+    }
+    syncTheme();
+    if (window.FlowI18n) window.FlowI18n.init();
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'flow-theme') syncTheme();
+    });
 
     window.addEventListener('pywebviewready', hydrate);
     document.addEventListener('keydown', e => {

@@ -49,11 +49,31 @@ STATE_ICONS = {
     "locked": FAVICON_LOCK_PATH,
 }
 
-STATE_TIPS = {
-    "normal": "Flow — Executando",
-    "off": "Flow — Parado",
-    "locked": "Flow — Cursor travado na tela",
+STATE_TIPS_BY_LANG = {
+    "English": {
+        "normal": "Flow — Running",
+        "off": "Flow — Stopped",
+        "locked": "Flow — Cursor locked on screen",
+    },
+    "Português (BR)": {
+        "normal": "Flow — Executando",
+        "off": "Flow — Parado",
+        "locked": "Flow — Cursor travado na tela",
+    },
+    "Español": {
+        "normal": "Flow — En ejecución",
+        "off": "Flow — Detenido",
+        "locked": "Flow — Cursor bloqueado en pantalla",
+    },
 }
+
+MENU_LABELS_BY_LANG = {
+    "English": ("Open Flow", "Exit"),
+    "Português (BR)": ("Abrir Flow", "Sair"),
+    "Español": ("Abrir Flow", "Salir"),
+}
+
+STATE_TIPS = STATE_TIPS_BY_LANG["English"]
 TPM_RIGHTBUTTON = 0x0002
 TPM_RETURNCMD = 0x0100
 
@@ -176,6 +196,7 @@ class SystemTrayIcon:
         tooltip: str,
         on_open: Callable[[], None],
         on_exit: Callable[[], None],
+        language: str = "English",
     ) -> None:
         self.tooltip = tooltip[:127]
         self._on_open = on_open
@@ -186,7 +207,16 @@ class SystemTrayIcon:
         self._ready = threading.Event()
         self._icons: dict[str, object] = {}
         self._state = "off"
+        self._language = language if language in STATE_TIPS_BY_LANG else "English"
         self._fallback_icon = None
+
+    def _tip_for(self, state: str) -> str:
+        tips = STATE_TIPS_BY_LANG.get(self._language, STATE_TIPS_BY_LANG["English"])
+        return tips.get(state, self.tooltip)
+
+    def set_language(self, language: str) -> None:
+        self._language = language if language in STATE_TIPS_BY_LANG else "English"
+        self.set_state(self._state)
 
     def _load_icon(self, path: Path):
         if path.exists():
@@ -216,7 +246,7 @@ class SystemTrayIcon:
         nid.uID = 1
         nid.uFlags = NIF_ICON | NIF_TIP
         nid.hIcon = hicon
-        nid.szTip = tooltip or STATE_TIPS.get(state, self.tooltip)
+        nid.szTip = tooltip or self._tip_for(state)
         shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(nid))
 
     def start(self) -> None:
@@ -250,7 +280,7 @@ class SystemTrayIcon:
         nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
         nid.uCallbackMessage = WM_TRAYICON
         nid.hIcon = hicon
-        nid.szTip = STATE_TIPS.get(self._state, self.tooltip)
+        nid.szTip = self._tip_for(self._state)
 
         def wnd_proc(hwnd: wintypes.HWND, msg: int, wParam: int, lParam: int) -> int:
             if msg == WM_TRAYICON:
@@ -310,8 +340,9 @@ class SystemTrayIcon:
         if not menu:
             return
         try:
-            user32.AppendMenuW(menu, MF_STRING, CMD_OPEN, "Abrir Flow")
-            user32.AppendMenuW(menu, MF_STRING, CMD_EXIT, "Sair")
+            open_lbl, exit_lbl = MENU_LABELS_BY_LANG.get(self._language, MENU_LABELS_BY_LANG["English"])
+            user32.AppendMenuW(menu, MF_STRING, CMD_OPEN, open_lbl)
+            user32.AppendMenuW(menu, MF_STRING, CMD_EXIT, exit_lbl)
             pt = POINT()
             user32.GetCursorPos(ctypes.byref(pt))
             user32.SetForegroundWindow(hwnd)

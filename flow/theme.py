@@ -1,4 +1,4 @@
-"""Sleek dark-slate + cyan theme styled exactly after the Flow mockup."""
+"""Paroni System warm-charcoal + orange theme matching flow.rafaelparoni.dev."""
 
 from __future__ import annotations
 
@@ -7,41 +7,41 @@ import sys
 import tkinter as tk
 from tkinter import ttk
 
-# Exact mockup palette
-BG_APP = "#0C1520"
-BG_HEADER = "#0C1520"
-BG_CARD = "#101924"
-BG_CARD_ACTIVE = "#0F2235"
-BG_INPUT = "#0C1722"
-BG_BUTTON = "#192635"
-BG_HOVER = "#233447"
-BG_PILL = "#162230"
-BG_IP_PILL = "#0D2B3E"
-BORDER = "#223244"
-BORDER_SUBTLE = "#26374A"
-BORDER_ACTIVE = "#0EA5E9"
-BORDER_IP_PILL = "#1E6085"
+# Paroni System palette (Dark Mode)
+BG_APP = "#111110"
+BG_HEADER = "#181816"
+BG_CARD = "#181816"
+BG_CARD_ACTIVE = "#1C1C19"
+BG_INPUT = "#141412"
+BG_BUTTON = "#1C1C19"
+BG_HOVER = "#262522"
+BG_PILL = "#1C1C19"
+BG_IP_PILL = "#291810"
+BORDER = "#282724"
+BORDER_SUBTLE = "#282724"
+BORDER_ACTIVE = "#FC5A0F"
+BORDER_IP_PILL = "#7A3413"
 
-TEXT_PRIMARY = "#F1F5F9"
-TEXT_SECONDARY = "#94A3B8"
-TEXT_MUTED = "#4E6277"
+TEXT_PRIMARY = "#F3F2EE"
+TEXT_SECONDARY = "#A19F97"
+TEXT_MUTED = "#76746D"
 
-# Cyan accent (matching mockup)
-ACCENT = "#0EA5E9"
-ACCENT_HOVER = "#0284C7"
-ACCENT_ACTIVE = "#0369A1"
-ACCENT_TEXT = "#38BDF8"
+# Vibrant orange accent (matching flow.rafaelparoni.dev)
+ACCENT = "#FC5A0F"
+ACCENT_HOVER = "#FF7433"
+ACCENT_ACTIVE = "#E04D0A"
+ACCENT_TEXT = "#FC5A0F"
 
-SUCCESS = "#22C55E"
-DANGER = "#DC2626"
-DANGER_HOVER = "#B91C1C"
+SUCCESS = "#FC5A0F"
+DANGER = "#E5484D"
+DANGER_HOVER = "#DC2626"
 
-GRID_EMPTY_BG = "#0C1722"
-GRID_EMPTY_BORDER = "#223244"
-GRID_HOST_BG = "#0C4A6E"
-GRID_HOST_FG = "#E0F2FE"
-GRID_CLIENT_BG = "#14532D"
-GRID_CLIENT_FG = "#F0FDF4"
+GRID_EMPTY_BG = "#141412"
+GRID_EMPTY_BORDER = "#282724"
+GRID_HOST_BG = "#2D1910"
+GRID_HOST_FG = "#F3F2EE"
+GRID_CLIENT_BG = "#1C1C19"
+GRID_CLIENT_FG = "#F3F2EE"
 
 FONT_FAMILY = "Segoe UI"
 FONT_MONO = "Consolas"
@@ -246,8 +246,8 @@ class ModernCheckbox(tk.Frame):
         checked = bool(self.variable.get())
 
         if not self._enabled:
-            fill = "#162A3C" if checked else self._bg
-            outline = "#24374A"
+            fill = "#242320" if checked else self._bg
+            outline = "#282724"
             check_color = TEXT_MUTED
         elif checked:
             fill = ACCENT_HOVER if self._hover else ACCENT
@@ -334,12 +334,12 @@ class ModernRadio(tk.Frame):
         cv = self._cv
         cv.delete("all")
         selected = self.variable.get() == self.value
-        outline = ACCENT_TEXT if selected else (TEXT_SECONDARY if self._hover else "#33475B")
+        outline = ACCENT_TEXT if selected else (TEXT_SECONDARY if self._hover else "#3D3C37")
         fill = BG_INPUT if selected else self._bg
-        cv.create_oval(1.5, 1.5, 16.5, 16.5, fill=fill, outline=outline, width=1.6)
+        _draw_rounded_rect(cv, 2, 2, 16, 16, 2, fill=fill, outline=outline, width=1.6)
         if selected:
-            cv.create_oval(5.5, 5.5, 12.5, 12.5, fill=ACCENT_TEXT, outline="")
-        self._lbl.configure(fg=ACCENT_TEXT if selected else TEXT_MUTED)
+            cv.create_rectangle(6, 6, 12, 12, fill=ACCENT_TEXT, outline="")
+        self._lbl.configure(fg=TEXT_PRIMARY if selected else TEXT_MUTED)
 
 
 class ModernTogglePill(tk.Frame):
@@ -353,8 +353,8 @@ class ModernTogglePill(tk.Frame):
         command=None,
         outer_bg: str = BG_CARD,
     ) -> None:
-        self._pill_bg = "#132232"
-        self._pill_border = "#23374B"
+        self._pill_bg = "#181816"
+        self._pill_border = "#282724"
         super().__init__(
             parent,
             bg=self._pill_bg,
@@ -422,16 +422,16 @@ class ModernTogglePill(tk.Frame):
         cv.delete("all")
         on = bool(self.variable.get())
 
-        track_color = (ACCENT_HOVER if self._hover else ACCENT) if on else "#263547"
-        border_color = "#2B4A66" if (on and self._hover) else self._pill_border
+        track_color = (ACCENT_HOVER if self._hover else ACCENT) if on else "#282724"
+        border_color = BORDER_ACTIVE if (on and self._hover) else (BORDER_IP_PILL if on else self._pill_border)
         self.configure(highlightbackground=border_color)
 
-        _draw_rounded_rect(cv, 1, 1, 35, 19, 9, fill=track_color, outline="")
+        _draw_rounded_rect(cv, 2, 3, 34, 17, 2, fill=track_color, outline="")
         if on:
-            cv.create_oval(18, 3, 32, 17, fill="#FFFFFF", outline="")
+            cv.create_rectangle(20, 5, 32, 15, fill="#FFFFFF", outline="")
             self._lbl.configure(fg=TEXT_PRIMARY)
         else:
-            cv.create_oval(4, 3, 18, 17, fill="#94A3B8", outline="")
+            cv.create_rectangle(4, 5, 16, 15, fill="#A19F97", outline="")
             self._lbl.configure(fg=TEXT_SECONDARY)
 
 
@@ -473,8 +473,8 @@ def apply_theme(root: tk.Tk) -> ttk.Style:
     )
     style.map(
         "TEntry",
-        bordercolor=[("focus", ACCENT), ("hover", "#344D66"), ("disabled", "#1B2A38")],
-        fieldbackground=[("disabled", "#0E1721")],
+        bordercolor=[("focus", ACCENT), ("hover", "#3D3C37"), ("disabled", "#22211E")],
+        fieldbackground=[("disabled", "#141412")],
         foreground=[("disabled", TEXT_MUTED)],
     )
 
@@ -491,7 +491,7 @@ def apply_theme(root: tk.Tk) -> ttk.Style:
     )
     style.map(
         "TCombobox",
-        fieldbackground=[("readonly", BG_INPUT), ("disabled", "#0E1721")],
+        fieldbackground=[("readonly", BG_INPUT), ("disabled", "#141412")],
         foreground=[("readonly", TEXT_PRIMARY), ("disabled", TEXT_MUTED)],
         bordercolor=[("focus", ACCENT)],
     )
@@ -510,9 +510,9 @@ def apply_theme(root: tk.Tk) -> ttk.Style:
     )
     style.map(
         "TButton",
-        background=[("active", BG_HOVER), ("disabled", "#131F2C")],
+        background=[("active", BG_HOVER), ("disabled", "#161614")],
         foreground=[("disabled", TEXT_MUTED)],
-        bordercolor=[("active", "#3A526B"), ("disabled", "#1E2D3D")],
+        bordercolor=[("active", "#FC5A0F"), ("disabled", "#22211E")],
     )
 
     # Outline button (Fechar / Cancelar in dialogs)

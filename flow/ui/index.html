@@ -1,14 +1,15 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Flow</title>
   <link rel="icon" type="image/x-icon" href="../../favicon.ico" />
   <link rel="icon" type="image/png" href="../../Icon.png" />
+  <script src="./i18n.js"></script>
   <style>
     /* =========================================================
-       RESET & PALETA DARK-SLATE / DEEP-BLUE (100% OFFLINE)
+       PARONI SYSTEM — FLOW DESKTOP (DARK / LIGHT)
        ========================================================= */
     *, *::before, *::after {
       box-sizing: border-box;
@@ -16,50 +17,69 @@
       padding: 0;
     }
 
-    :root {
-      --bg-outer: #060b14;
-      --win-start: #0b1220;
-      --win-mid: #0f1b2e;
-      --win-end: #13253e;
+    :root,
+    [data-theme="dark"] {
+      --bg-page: #111110;
+      --bg-surface: #181816;
+      --bg-surface-muted: #1c1c19;
+      --bg-input: #141412;
 
-      --surface: rgba(255, 255, 255, 0.04);
-      --surface-hover: rgba(255, 255, 255, 0.07);
-      --surface-active: rgba(56, 189, 248, 0.055);
-      --surface-input: rgba(6, 12, 24, 0.55);
+      --border-subtle: #282724;
+      --border-strong: #3d3c37;
 
-      --border: rgba(255, 255, 255, 0.12);
-      --border-soft: rgba(255, 255, 255, 0.08);
-      --border-accent: rgba(56, 189, 248, 0.45);
+      --accent: #fc5a0f;
+      --accent-hover: #ff7433;
+      --accent-soft: rgba(252, 90, 15, 0.12);
+      --accent-border: rgba(252, 90, 15, 0.42);
 
-      --accent: #38bdf8;
-      --accent-strong: #0ea5e9;
-      --accent-hover: #7dd3fc;
-      --accent-dim: rgba(56, 189, 248, 0.14);
-      --accent-glow: rgba(56, 189, 248, 0.28);
+      --text-primary: #f3f2ee;
+      --text-secondary: #a19f97;
+      --text-muted: #76746d;
 
-      --text-primary: #f8fafc;
-      --text-secondary: #94a3b8;
-      --text-muted: #64748b;
+      --danger: #e5484d;
+      --danger-soft: rgba(229, 72, 77, 0.14);
+      --danger-border: rgba(229, 72, 77, 0.42);
 
-      --dot-stopped: #64748b;
-      --dot-running: #22d3ee;
-      --dot-restarting: #fbbf24;
-      --danger: #f43f5e;
-      --danger-hover: #fb7185;
+      --overlay-bg: rgba(17, 17, 16, 0.78);
 
-      --font-sans: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-      --font-mono: 'Cascadia Code', 'Consolas', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --font-sans: 'Plus Jakarta Sans', 'Segoe UI Variable', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'IBM Plex Mono', 'Cascadia Code', 'Consolas', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-      --radius-win: 14px;
-      --radius-card: 10px;
-      --radius-ctrl: 7px;
+      --radius-xs: 2px;
+      --radius-sm: 4px;
+      --transition-fast: 0.16s ease;
+    }
+
+    [data-theme="light"] {
+      --bg-page: #f6f5f1;
+      --bg-surface: #ffffff;
+      --bg-surface-muted: #eceae3;
+      --bg-input: #f6f5f1;
+
+      --border-subtle: #dedcd4;
+      --border-strong: #c4c1b8;
+
+      --accent: #fc5a0f;
+      --accent-hover: #e04d0a;
+      --accent-soft: rgba(252, 90, 15, 0.08);
+      --accent-border: rgba(252, 90, 15, 0.35);
+
+      --text-primary: #161614;
+      --text-secondary: #595853;
+      --text-muted: #7c7a73;
+
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.08);
+      --danger-border: rgba(220, 38, 38, 0.35);
+
+      --overlay-bg: rgba(246, 245, 241, 0.82);
     }
 
     html, body {
       height: 100%;
       width: 100%;
       overflow: hidden;
-      background: var(--win-start);
+      background: var(--bg-surface);
       color: var(--text-primary);
       font-family: var(--font-sans);
       font-size: 13.5px;
@@ -73,10 +93,9 @@
     .window-frame {
       width: 100%;
       height: 100%;
-      background: linear-gradient(145deg, var(--win-start) 0%, var(--win-mid) 52%, var(--win-end) 100%);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-win);
-      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
       padding: 16px 20px 18px;
       display: flex;
       flex-direction: column;
@@ -85,7 +104,7 @@
     }
 
     /* =========================================================
-       1. BARRA SUPERIOR (Flow ▾ + status + — + ×)
+       1. BARRA SUPERIOR (Flow ▾ + status + tema + — + ×)
        ========================================================= */
     .topbar {
       display: flex;
@@ -93,6 +112,8 @@
       justify-content: space-between;
       gap: 12px;
       user-select: none;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border-subtle);
     }
 
     .topbar-left {
@@ -114,31 +135,38 @@
 
     .menu-trigger {
       font-family: var(--font-sans);
-      font-size: 17px;
+      font-size: 15.5px;
       font-weight: 700;
-      letter-spacing: -0.015em;
+      letter-spacing: -0.02em;
       color: var(--text-primary);
       background: transparent;
       border: 1px solid transparent;
-      border-radius: var(--radius-ctrl);
-      padding: 4px 10px 4px 6px;
+      border-radius: var(--radius-xs);
+      padding: 4px 8px 4px 4px;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       cursor: pointer;
-      transition: background 0.15s ease, border-color 0.15s ease;
+      transition: background var(--transition-fast), border-color var(--transition-fast);
     }
 
     .menu-trigger:hover,
     .menu-trigger.open {
-      background: var(--surface-hover);
-      border-color: var(--border);
+      background: var(--bg-surface-muted);
+      border-color: var(--border-subtle);
+    }
+
+    .brand-mark {
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+      display: inline-flex;
     }
 
     .menu-caret {
       font-size: 10px;
-      color: var(--text-secondary);
-      transition: transform 0.16s ease;
+      color: var(--text-muted);
+      transition: transform var(--transition-fast);
     }
 
     .menu-trigger.open .menu-caret {
@@ -149,12 +177,11 @@
       position: absolute;
       top: calc(100% + 6px);
       left: 0;
-      min-width: 190px;
-      background: #0f1b2e;
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 5px;
-      box-shadow: 0 18px 36px rgba(0, 0, 0, 0.6);
+      min-width: 185px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 4px;
       display: none;
       flex-direction: column;
       gap: 2px;
@@ -167,161 +194,172 @@
 
     .dropdown-item {
       font-family: var(--font-sans);
-      font-size: 13px;
+      font-size: 12.5px;
+      font-weight: 500;
       color: var(--text-primary);
       background: transparent;
       border: none;
-      border-radius: 6px;
+      border-radius: var(--radius-xs);
       padding: 7px 10px;
       text-align: left;
       cursor: pointer;
-      transition: background 0.12s ease, color 0.12s ease;
+      transition: background var(--transition-fast), color var(--transition-fast);
     }
 
     .dropdown-item:hover {
-      background: var(--accent-dim);
-      color: var(--accent-hover);
+      background: var(--accent-soft);
+      color: var(--accent);
     }
 
     .dropdown-sep {
       height: 1px;
-      background: var(--border-soft);
-      margin: 3px 6px;
+      background: var(--border-subtle);
+      margin: 3px 4px;
     }
 
     .dropdown-item.danger:hover {
-      background: rgba(244, 63, 94, 0.14);
-      color: #fda4af;
+      background: var(--danger-soft);
+      color: var(--danger);
     }
 
-    /* Status Pill */
+    /* Status Badge (quadrado técnico) */
     .status-pill {
       display: inline-flex;
       align-items: center;
       gap: 7px;
-      font-size: 12px;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
       font-weight: 600;
-      color: var(--text-secondary);
-      background: var(--surface);
-      border: 1px solid var(--border-soft);
-      border-radius: 999px;
-      padding: 3px 11px;
-      transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      background: var(--bg-surface-muted);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xs);
+      padding: 4px 9px;
+      transition: color var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast);
     }
 
     .status-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--dot-stopped);
-      transition: background 0.2s ease, box-shadow 0.2s ease;
+      width: 6px;
+      height: 6px;
+      border-radius: 1px;
+      background: var(--text-muted);
+      transition: background var(--transition-fast);
     }
 
     .status-pill.running {
-      color: var(--text-primary);
-      border-color: rgba(34, 211, 238, 0.35);
-      background: rgba(34, 211, 238, 0.08);
+      color: var(--accent);
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
     }
 
     .status-pill.running .status-dot {
-      background: var(--dot-running);
-      box-shadow: 0 0 8px rgba(34, 211, 238, 0.75);
-      animation: pulseDot 1.6s ease-in-out infinite;
+      background: var(--accent);
+      animation: pulseDot 1.8s ease-in-out infinite;
     }
 
     .status-pill.restarting {
-      color: #fde68a;
-      border-color: rgba(251, 191, 36, 0.35);
-      background: rgba(251, 191, 36, 0.08);
+      color: var(--accent);
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
     }
 
     .status-pill.restarting .status-dot {
-      background: var(--dot-restarting);
-      box-shadow: 0 0 8px rgba(251, 191, 36, 0.75);
+      background: var(--accent);
       animation: pulseDot 0.65s ease-in-out infinite;
     }
 
     @keyframes pulseDot {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.45; transform: scale(0.85); }
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
     }
 
-    /* Botões de janela (— e ×) */
+    /* Botões de janela (tema, — e ×) */
     .win-btn {
-      width: 30px;
-      height: 30px;
-      border-radius: var(--radius-ctrl);
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-xs);
       border: 1px solid transparent;
       background: transparent;
-      color: var(--text-secondary);
-      font-size: 16px;
+      color: var(--text-muted);
+      font-size: 15px;
       line-height: 1;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
     }
 
     .win-btn:hover {
-      background: var(--surface-hover);
+      background: var(--bg-surface-muted);
+      border-color: var(--border-subtle);
       color: var(--text-primary);
     }
 
+    .win-btn.theme-btn {
+      margin-right: 4px;
+    }
+
+    .win-btn.theme-btn:hover {
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+
     .win-btn.close-btn {
-      font-size: 19px;
+      font-size: 18px;
     }
 
     .win-btn.close-btn:hover {
-      background: rgba(244, 63, 94, 0.18);
-      border-color: rgba(244, 63, 94, 0.35);
-      color: #fecdd3;
+      background: var(--danger-soft);
+      border-color: var(--danger-border);
+      color: var(--danger);
     }
 
     /* =========================================================
        2. BLOCO PRINCIPAL: HOST | Cliente
        ========================================================= */
     .main-box {
-      border: 1px solid var(--border);
-      border-radius: var(--radius-card);
-      background: var(--surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xs);
+      background: var(--bg-page);
+      padding: 8px;
       display: grid;
       grid-template-columns: 1fr 1px 1fr;
+      gap: 8px;
       overflow: hidden;
     }
 
     .mode-divider {
-      background: var(--border);
-      margin: 18px 0;
+      background: var(--border-subtle);
+      margin: 6px 0;
     }
 
     .mode-col {
-      padding: 18px 20px;
+      padding: 14px 16px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 11px;
       position: relative;
-      transition: opacity 0.2s ease, background 0.2s ease;
+      border-radius: var(--radius-xs);
+      border: 1px solid transparent;
+      background: transparent;
+      transition: opacity var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast);
     }
 
     .mode-col.is-active {
-      background: var(--surface-active);
+      background: var(--bg-surface);
+      border-color: var(--accent-border);
       opacity: 1;
     }
 
-    .mode-col.is-active::before {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: 2px;
-      background: linear-gradient(90deg, transparent, var(--accent), transparent);
-      opacity: 0.75;
+    .mode-col.is-dimmed {
+      opacity: 0.52;
     }
 
-    .mode-col.is-dimmed {
-      opacity: 0.45;
+    .mode-col.is-dimmed:hover {
+      opacity: 0.82;
     }
 
     .mode-header {
@@ -334,41 +372,37 @@
     }
 
     .mode-title {
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 700;
       color: var(--text-primary);
-      letter-spacing: 0.01em;
+      letter-spacing: -0.015em;
     }
 
-    .mode-col.is-active .mode-title {
-      color: var(--accent-hover);
-    }
-
+    /* Radio técnico quadrado */
     .radio-input {
       appearance: none;
       -webkit-appearance: none;
-      width: 17px;
-      height: 17px;
-      border-radius: 50%;
-      border: 1.75px solid rgba(148, 163, 184, 0.6);
-      background: var(--surface-input);
+      width: 14px;
+      height: 14px;
+      border-radius: var(--radius-xs);
+      border: 1.5px solid var(--border-strong);
+      background: var(--bg-input);
       position: relative;
       cursor: pointer;
       flex-shrink: 0;
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      transition: border-color var(--transition-fast), background var(--transition-fast);
     }
 
     .radio-input:checked {
       border-color: var(--accent);
-      box-shadow: 0 0 0 3px var(--accent-dim);
     }
 
     .radio-input:checked::after {
       content: "";
       position: absolute;
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
+      width: 6px;
+      height: 6px;
+      border-radius: 1px;
       background: var(--accent);
       top: 50%;
       left: 50%;
@@ -381,7 +415,7 @@
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: 5px;
+      gap: 6px;
     }
 
     .mono {
@@ -393,50 +427,46 @@
     .ip-badge {
       font-family: var(--font-mono);
       font-size: 12px;
-      font-weight: 600;
-      color: var(--accent-hover);
-      background: var(--accent-dim);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      padding: 1px 8px;
-      border-radius: 999px;
+      font-weight: 500;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      padding: 2px 8px;
+      border-radius: var(--radius-xs);
     }
 
     .pc-badge {
       font-family: var(--font-mono);
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 500;
       color: var(--text-primary);
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid var(--border);
-      padding: 1px 8px;
-      border-radius: 6px;
+      background: var(--bg-surface-muted);
+      border: 1px solid var(--border-subtle);
+      padding: 2px 8px;
+      border-radius: var(--radius-xs);
     }
 
     .btn {
       font-family: var(--font-sans);
       font-size: 12.5px;
       font-weight: 600;
-      height: 31px;
-      padding: 0 12px;
-      border-radius: var(--radius-ctrl);
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.06);
+      height: 32px;
+      padding: 0 13px;
+      border-radius: var(--radius-xs);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-muted);
       color: var(--text-primary);
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.08s ease;
+      transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
     }
 
     .btn:hover:not(:disabled) {
-      background: rgba(56, 189, 248, 0.12);
-      border-color: var(--border-accent);
-      color: var(--accent-hover);
-    }
-
-    .btn:active:not(:disabled) {
-      transform: translateY(1px);
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-soft);
     }
 
     .btn:disabled {
@@ -463,15 +493,15 @@
     .check-input {
       appearance: none;
       -webkit-appearance: none;
-      width: 15px;
-      height: 15px;
-      border-radius: 4px;
-      border: 1.5px solid rgba(148, 163, 184, 0.5);
-      background: var(--surface-input);
+      width: 14px;
+      height: 14px;
+      border-radius: var(--radius-xs);
+      border: 1.5px solid var(--border-strong);
+      background: var(--bg-input);
       position: relative;
       cursor: pointer;
       flex-shrink: 0;
-      transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+      transition: border-color var(--transition-fast), background var(--transition-fast);
     }
 
     .check-input:hover:not(:disabled) {
@@ -481,18 +511,17 @@
     .check-input:checked {
       background: var(--accent);
       border-color: var(--accent);
-      box-shadow: 0 0 8px var(--accent-glow);
     }
 
     .check-input:checked::after {
       content: "";
       position: absolute;
-      left: 4px;
+      left: 3.5px;
       top: 1px;
       width: 4px;
-      height: 8px;
-      border: solid #082f49;
-      border-width: 0 2px 2px 0;
+      height: 7.5px;
+      border: solid #ffffff;
+      border-width: 0 1.8px 1.8px 0;
       transform: rotate(45deg);
     }
 
@@ -509,7 +538,7 @@
     .field-label {
       font-size: 12px;
       color: var(--text-secondary);
-      transition: color 0.15s ease;
+      transition: color var(--transition-fast);
     }
 
     .field-label.is-dimmed {
@@ -525,16 +554,16 @@
     .text-input {
       flex: 1;
       min-width: 0;
-      height: 31px;
+      height: 32px;
       font-family: var(--font-mono);
       font-size: 12px;
       color: var(--text-primary);
-      background: var(--surface-input);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-ctrl);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xs);
       padding: 0 10px;
       outline: none;
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      transition: border-color var(--transition-fast);
     }
 
     .text-input::placeholder {
@@ -543,7 +572,6 @@
 
     .text-input:focus:not(:disabled) {
       border-color: var(--accent);
-      box-shadow: 0 0 0 3px var(--accent-dim);
     }
 
     .text-input:disabled {
@@ -552,52 +580,53 @@
     }
 
     /* =========================================================
-       3. BLOCO "FUNÇÕES" (Pill Switches)
+       3. BLOCO "FUNÇÕES" (Switches Técnicos Quadrados)
        ========================================================= */
     .features-box {
-      border: 1px solid var(--border);
-      border-radius: var(--radius-card);
-      background: var(--surface);
-      padding: 13px 18px 15px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xs);
+      background: var(--bg-page);
+      padding: 12px 15px 14px;
       display: flex;
       flex-direction: column;
-      gap: 11px;
+      gap: 10px;
     }
 
     .section-label {
-      font-size: 11px;
-      font-weight: 700;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 500;
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      color: var(--text-secondary);
+      color: var(--text-muted);
     }
 
     .features-row {
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 9px;
     }
 
     .toggle-pill {
       display: inline-flex;
       align-items: center;
       gap: 9px;
-      padding: 6px 12px 6px 8px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.03);
-      color: var(--text-primary);
+      padding: 7px 12px 7px 9px;
+      border-radius: var(--radius-xs);
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      color: var(--text-muted);
       font-size: 12.5px;
       font-weight: 500;
       cursor: pointer;
       user-select: none;
-      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
     }
 
     .toggle-pill:hover {
-      background: var(--surface-hover);
-      border-color: rgba(56, 189, 248, 0.35);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
     }
 
     .toggle-pill input {
@@ -607,109 +636,106 @@
     }
 
     .switch-track {
-      width: 30px;
-      height: 17px;
-      border-radius: 999px;
-      background: rgba(100, 116, 139, 0.45);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      width: 26px;
+      height: 14px;
+      border-radius: var(--radius-xs);
+      background: var(--border-subtle);
       position: relative;
       flex-shrink: 0;
-      transition: background 0.18s ease, box-shadow 0.18s ease;
+      transition: background var(--transition-fast);
     }
 
     .switch-thumb {
       position: absolute;
       top: 2px;
       left: 2px;
-      width: 11px;
-      height: 11px;
-      border-radius: 50%;
-      background: #e2e8f0;
-      transition: transform 0.18s ease, background 0.18s ease;
+      width: 10px;
+      height: 10px;
+      border-radius: 1px;
+      background: #ffffff;
+      transition: transform var(--transition-fast);
     }
 
     .toggle-pill input:checked + .switch-track {
-      background: var(--accent-strong);
-      box-shadow: 0 0 10px var(--accent-glow);
+      background: var(--accent);
     }
 
     .toggle-pill input:checked + .switch-track .switch-thumb {
-      transform: translateX(13px);
-      background: #ffffff;
+      transform: translateX(12px);
     }
 
     .toggle-pill:has(input:checked) {
-      border-color: rgba(56, 189, 248, 0.35);
-      background: rgba(56, 189, 248, 0.07);
+      border-color: var(--accent-border);
+      color: var(--text-primary);
     }
 
     /* =========================================================
-       4. RODAPÉ (INICIAR | Reiniciar)
+       4. RODAPÉ (INICIAR / PARAR | Reiniciar)
        ========================================================= */
     .footer-bar {
       display: flex;
       align-items: center;
+      justify-content: center;
       gap: 12px;
       padding-top: 2px;
     }
 
     .btn-start {
-      font-family: var(--font-sans);
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: 0.05em;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      min-width: 124px;
+      height: 36px;
       color: #ffffff;
-      background: var(--accent-strong);
-      border: 1px solid rgba(56, 189, 248, 0.5);
-      border-radius: var(--radius-ctrl);
-      padding: 8px 20px;
+      background: var(--accent);
+      border: 1px solid var(--accent);
+      border-radius: var(--radius-xs);
+      padding: 0 22px;
       cursor: pointer;
-      box-shadow: 0 4px 16px rgba(14, 165, 233, 0.3);
-      transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.08s ease;
+      transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
     }
 
     .btn-start:hover {
-      background: #0284c7;
-      box-shadow: 0 6px 20px rgba(56, 189, 248, 0.4);
-    }
-
-    .btn-start:active {
-      transform: translateY(1px);
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
     }
 
     .btn-start.is-running {
-      background: var(--danger);
-      border-color: rgba(244, 63, 94, 0.55);
-      box-shadow: 0 4px 16px rgba(244, 63, 94, 0.3);
+      background: var(--text-primary);
+      border-color: var(--text-primary);
+      color: var(--bg-page);
     }
 
     .btn-start.is-running:hover {
-      background: #e11d48;
+      opacity: 0.88;
     }
 
     .footer-sep {
       width: 1px;
       height: 18px;
-      background: var(--border);
+      background: var(--border-subtle);
     }
 
     .btn-restart {
       font-family: var(--font-sans);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 600;
+      height: 36px;
       color: var(--text-secondary);
-      background: transparent;
-      border: 1px solid transparent;
-      border-radius: var(--radius-ctrl);
-      padding: 7px 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xs);
+      padding: 0 16px;
       cursor: pointer;
-      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
     }
 
     .btn-restart:hover {
-      background: var(--surface-hover);
-      border-color: var(--border);
-      color: var(--text-primary);
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-soft);
     }
 
     .toast {
@@ -717,14 +743,15 @@
       bottom: 20px;
       left: 50%;
       transform: translateX(-50%) translateY(10px);
-      background: #0f1b2e;
+      background: var(--bg-surface);
       color: var(--text-primary);
-      border: 1px solid var(--border-accent);
-      border-radius: 8px;
+      border: 1px solid var(--accent-border);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--radius-xs);
       padding: 8px 16px;
-      font-size: 12.5px;
+      font-family: var(--font-mono);
+      font-size: 12px;
       font-weight: 500;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6);
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.18s ease, transform 0.18s ease;
@@ -742,16 +769,16 @@
     .startup-overlay {
       position: fixed;
       inset: 0;
-      background: rgba(6, 11, 20, 0.72);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
+      background: var(--overlay-bg);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 20px;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.28s ease;
+      transition: opacity 0.24s ease;
       z-index: 80;
     }
 
@@ -761,28 +788,30 @@
     }
 
     .startup-card {
-      --step-color: #38bdf8;
+      --step-color: #fc5a0f;
       width: auto;
-      min-width: 240px;
-      background: transparent;
-      border: none;
-      padding: 18px 20px;
+      min-width: 260px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-left: 3px solid var(--step-color);
+      border-radius: var(--radius-sm);
+      padding: 22px 26px;
       display: flex;
       flex-direction: column;
       align-items: center;
       gap: 14px;
-      transform: translateY(8px) scale(0.96);
-      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      transform: translateY(6px);
+      transition: transform 0.22s ease, border-color 0.22s ease;
     }
 
     .startup-overlay.open .startup-card {
-      transform: translateY(0) scale(1);
+      transform: translateY(0);
     }
 
     .startup-ring-wrap {
       position: relative;
-      width: 66px;
-      height: 66px;
+      width: 56px;
+      height: 56px;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -792,25 +821,22 @@
       position: absolute;
       inset: 0;
       border-radius: 50%;
-      border: 3px solid rgba(255, 255, 255, 0.1);
+      border: 2px solid var(--border-subtle);
       border-top-color: var(--step-color);
-      border-right-color: color-mix(in srgb, var(--step-color) 45%, transparent);
-      box-shadow: 0 0 24px color-mix(in srgb, var(--step-color) 28%, transparent);
-      animation: spinRing 0.9s linear infinite;
-      transition: border-color 0.28s ease, box-shadow 0.28s ease;
+      animation: spinRing 0.85s linear infinite;
+      transition: border-color 0.22s ease;
     }
 
     .startup-card.is-done .startup-ring {
       border-color: var(--step-color);
       animation: none;
-      box-shadow: 0 0 26px color-mix(in srgb, var(--step-color) 55%, transparent);
     }
 
     .startup-ring-icon {
-      width: 26px;
-      height: 26px;
+      width: 22px;
+      height: 22px;
       color: var(--step-color);
-      transition: color 0.28s ease;
+      transition: color 0.22s ease;
     }
 
     @keyframes spinRing {
@@ -825,17 +851,18 @@
     }
 
     .startup-title {
-      font-size: 15px;
+      font-size: 14.5px;
       font-weight: 700;
       color: var(--text-primary);
-      letter-spacing: -0.01em;
+      letter-spacing: -0.015em;
     }
 
     .startup-sub {
-      font-size: 12.5px;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
       font-weight: 500;
       color: var(--step-color);
-      transition: color 0.28s ease;
+      transition: color 0.22s ease;
     }
 
     .version-banner {
@@ -843,11 +870,12 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 8px 13px;
-      border-radius: 8px;
-      border: 1px solid rgba(251, 191, 36, 0.55);
-      background: rgba(251, 191, 36, 0.12);
-      color: #fde68a;
+      padding: 8px 12px;
+      border-radius: var(--radius-xs);
+      border: 1px solid var(--accent-border);
+      border-left: 3px solid var(--accent);
+      background: var(--accent-soft);
+      color: var(--text-primary);
       font-size: 12px;
       font-weight: 600;
     }
@@ -859,8 +887,7 @@
     .version-banner-detail {
       font-family: var(--font-mono);
       font-size: 11px;
-      color: #fef3c7;
-      opacity: 0.9;
+      color: var(--accent);
     }
 
     .update-banner {
@@ -869,10 +896,11 @@
       justify-content: space-between;
       gap: 10px;
       padding: 8px 12px;
-      border-radius: 8px;
-      border: 1px solid rgba(56, 189, 248, 0.5);
-      background: rgba(14, 165, 233, 0.14);
-      color: #e0f2fe;
+      border-radius: var(--radius-xs);
+      border: 1px solid var(--accent-border);
+      border-left: 3px solid var(--accent);
+      background: var(--accent-soft);
+      color: var(--text-primary);
       font-size: 12px;
       font-weight: 600;
     }
@@ -889,29 +917,200 @@
     }
 
     .update-btn {
-      font-family: var(--font-sans);
-      font-size: 11.5px;
-      font-weight: 700;
-      padding: 4px 11px;
-      border-radius: 6px;
-      border: 1px solid rgba(125, 211, 252, 0.7);
-      background: #0ea5e9;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 4px 10px;
+      border-radius: var(--radius-xs);
+      border: 1px solid var(--accent);
+      background: var(--accent);
       color: #ffffff;
       cursor: pointer;
     }
 
-    .update-btn:hover:not(:disabled) { background: #38bdf8; color: #062133; }
-    .update-btn:disabled { opacity: 0.6; cursor: wait; }
+    .update-btn:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .update-btn:disabled {
+      opacity: 0.6;
+      cursor: wait;
+    }
 
     .update-dismiss {
       background: transparent;
       border: none;
-      color: #94a3b8;
+      color: var(--text-muted);
       font-size: 15px;
       cursor: pointer;
       padding: 0 4px;
     }
-    .update-dismiss:hover { color: #ffffff; }
+
+    .update-dismiss:hover {
+      color: var(--text-primary);
+    }
+
+    /* =========================================================
+       6. MODAL DE IDIOMA (PRIMEIRA EXECUÇÃO)
+       ========================================================= */
+    .lang-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: var(--overlay-bg);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 90;
+    }
+
+    .lang-modal-backdrop.open {
+      display: flex;
+    }
+
+    .lang-modal-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-left: 3px solid var(--accent);
+      border-radius: var(--radius-sm);
+      padding: 20px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .lang-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .lang-eyebrow::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 1px;
+      background: var(--accent);
+    }
+
+    .lang-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .lang-desc {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .lang-options {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .lang-opt {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      background: var(--bg-page);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-xs);
+      color: var(--text-primary);
+      cursor: pointer;
+      text-align: left;
+      font-family: var(--font-sans);
+      transition: border-color var(--transition-fast), background var(--transition-fast);
+    }
+
+    .lang-opt:hover {
+      border-color: var(--border-strong);
+      background: var(--bg-surface-muted);
+    }
+
+    .lang-opt.selected {
+      border-color: var(--accent-border);
+      background: var(--accent-soft);
+    }
+
+    .lang-opt-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .lang-code {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 7px;
+      border-radius: var(--radius-xs);
+      background: var(--bg-surface-muted);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+    }
+
+    .lang-opt.selected .lang-code {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .lang-opt-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .lang-opt-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .lang-opt-check {
+      width: 12px;
+      height: 12px;
+      border-radius: var(--radius-xs);
+      border: 1.5px solid var(--border-strong);
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .lang-opt.selected .lang-opt-check {
+      border-color: var(--accent);
+    }
+
+    .lang-opt.selected .lang-opt-check::after {
+      content: "";
+      position: absolute;
+      inset: 2px;
+      border-radius: 1px;
+      background: var(--accent);
+    }
+
+    .lang-modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      padding-top: 2px;
+    }
   </style>
 </head>
 <body>
@@ -923,77 +1122,80 @@
       <div class="topbar-left">
         <div class="menu-wrapper">
           <button id="menu-trigger" class="menu-trigger" onclick="toggleMenu(event)" aria-haspopup="true" aria-expanded="false">
-            <img src="../../Icon.png" alt="" style="width: 20px; height: 20px; border-radius: 5px; object-fit: contain;" />
+            <span class="brand-mark" aria-hidden="true">
+              <img id="app-brand-icon" src="../../faviconOff.svg" alt="" width="22" height="22" style="display: block;" />
+            </span>
             Flow
             <span class="menu-caret">▾</span>
           </button>
           <div id="dropdown-menu" class="dropdown-menu" role="menu">
-            <button class="dropdown-item" role="menuitem" onclick="openPcSettings()">Configuração</button>
-            <button class="dropdown-item" role="menuitem" onclick="openLogs()">Log</button>
+            <button class="dropdown-item" role="menuitem" onclick="openPcSettings()" data-i18n="menu.settings">Settings</button>
+            <button class="dropdown-item" role="menuitem" onclick="openLogs()" data-i18n="menu.log">Logs</button>
             <div class="dropdown-sep"></div>
-            <button class="dropdown-item" role="menuitem" onclick="hideWindow()">Esconder</button>
-            <button class="dropdown-item danger" role="menuitem" onclick="exitApp()">Sair</button>
+            <button class="dropdown-item" role="menuitem" onclick="hideWindow()" data-i18n="menu.hide">Hide to tray</button>
+            <button class="dropdown-item danger" role="menuitem" onclick="exitApp()" data-i18n="menu.exit">Exit</button>
           </div>
         </div>
 
         <div id="status-pill" class="status-pill" role="status" aria-live="polite">
           <span class="status-dot"></span>
-          <span id="status-text">Parado</span>
+          <span id="status-text" data-i18n="status.stopped">Stopped</span>
         </div>
       </div>
 
       <div class="topbar-right">
-        <button class="win-btn" title="Minimizar" aria-label="Minimizar janela" onclick="minimizeWindow()">—</button>
-        <button class="win-btn close-btn" title="Esconder na bandeja" aria-label="Esconder janela" onclick="hideWindow()">×</button>
+        <button id="theme-toggle-btn" class="win-btn theme-btn" title="Switch theme" aria-label="Switch theme" onclick="toggleTheme()"></button>
+        <button class="win-btn" data-i18n-title="tip.minimize" title="Minimize" aria-label="Minimize" onclick="minimizeWindow()">—</button>
+        <button class="win-btn close-btn" data-i18n-title="tip.hide_tray" title="Hide to tray" aria-label="Hide to tray" onclick="hideWindow()">×</button>
       </div>
     </header>
 
     <!-- Aviso de nova versão no GitHub -->
     <div id="update-banner" class="update-banner" role="status">
-      <span id="update-banner-text">Nova atualização disponível</span>
+      <span id="update-banner-text" data-i18n="banner.update_available">New update available</span>
       <div class="update-actions">
-        <button id="update-now-btn" class="update-btn" onclick="startAppUpdate()">Atualizar agora</button>
-        <button class="update-dismiss" title="Fechar aviso" onclick="dismissUpdateBanner()">×</button>
+        <button id="update-now-btn" class="update-btn" onclick="startAppUpdate()" data-i18n="banner.update_now">Update now</button>
+        <button class="update-dismiss" data-i18n-title="banner.dismiss" title="Dismiss" onclick="dismissUpdateBanner()">×</button>
       </div>
     </div>
 
     <!-- Aviso de versão divergente entre Host e Clientes -->
     <div id="version-banner" class="version-banner" role="alert">
-      <span>Atualize todos os clientes para a mesma versão do host</span>
+      <span data-i18n="banner.version_mismatch">Update all clients to match the Host version</span>
       <span id="version-banner-detail" class="version-banner-detail"></span>
     </div>
 
     <!-- 2. BLOCO PRINCIPAL: HOST | Cliente -->
-    <section class="main-box" aria-label="Modo de operação">
+    <section class="main-box" aria-label="Operation mode">
 
       <!-- Coluna Esquerda: Host -->
       <div id="col-host" class="mode-col is-active">
         <label class="mode-header">
           <input type="radio" name="mode" value="host" class="radio-input" checked onchange="setMode('host')" />
-          <span class="mode-title">Host</span>
+          <span class="mode-title" data-i18n="mode.host">Host</span>
         </label>
 
         <div class="info-line" id="host-ip-line">
-          <span>IP deste PC:</span>
-          <span class="ip-badge" id="default-ip-badge">carregando...</span>
+          <span data-i18n="host.ip_label">This PC IP:</span>
+          <span class="ip-badge" id="default-ip-badge" data-i18n="host.loading">loading...</span>
         </div>
 
         <div>
-          <button id="btn-server-cfg" class="btn" onclick="openServerSettings()">
-            Configuração do servidor
+          <button id="btn-server-cfg" class="btn" onclick="openServerSettings()" data-i18n="host.server_settings">
+            Server settings
           </button>
         </div>
 
         <label id="lbl-use-existing" class="check-label">
           <input id="chk-use-existing" type="checkbox" class="check-input" onchange="updateHostConfigState(); saveState();" />
-          Usar configuração existente:
+          <span data-i18n="host.use_existing">Use existing configuration:</span>
         </label>
 
         <div class="field-stack">
-          <label id="lbl-cfg-file" for="input-cfg-file" class="field-label is-dimmed">Arquivo de configuração:</label>
+          <label id="lbl-cfg-file" for="input-cfg-file" class="field-label is-dimmed" data-i18n="host.config_file">Configuration file:</label>
           <div class="field-inline">
-            <input id="input-cfg-file" type="text" class="text-input" placeholder="Nenhum arquivo selecionado" disabled onchange="saveState()" />
-            <button id="btn-browse" class="btn" disabled onclick="browseConfig()">Procurar...</button>
+            <input id="input-cfg-file" type="text" class="text-input" data-i18n-placeholder="host.no_file" placeholder="No file selected" disabled onchange="saveState()" />
+            <button id="btn-browse" class="btn" disabled onclick="browseConfig()" data-i18n="host.browse">Browse...</button>
           </div>
         </div>
       </div>
@@ -1005,54 +1207,98 @@
       <div id="col-client" class="mode-col is-dimmed">
         <label class="mode-header">
           <input type="radio" name="mode" value="client" class="radio-input" onchange="setMode('client')" />
-          <span class="mode-title">Cliente</span>
+          <span class="mode-title" data-i18n="mode.client">Client</span>
         </label>
 
         <div class="info-line">
-          <span>Nome deste PC:</span>
+          <span data-i18n="client.pc_name">This PC name:</span>
           <span class="pc-badge" id="pc-name-badge">...</span>
         </div>
 
         <div class="field-stack" style="margin-top: 2px;">
-          <label id="lbl-host-ip" for="input-host-ip" class="field-label is-dimmed">IP do Host:</label>
-          <input id="input-host-ip" type="text" class="text-input" placeholder="Ex: 192.168.15.114" disabled onchange="saveState()" />
+          <label id="lbl-host-ip" for="input-host-ip" class="field-label is-dimmed" data-i18n="client.host_ip">Host IP:</label>
+          <input id="input-host-ip" type="text" class="text-input" data-i18n-placeholder="client.host_ip_placeholder" placeholder="e.g. 192.168.15.114" disabled onchange="saveState()" />
         </div>
       </div>
 
     </section>
 
     <!-- 3. BLOCO "FUNÇÕES" -->
-    <section class="features-box" aria-label="Funções">
-      <div class="section-label">Funções</div>
+    <section class="features-box" aria-label="Features">
+      <div class="section-label" data-i18n="features.title">Features</div>
 
       <div class="features-row">
         <label class="toggle-pill">
-          <input id="chk-inputs" type="checkbox" checked onchange="saveState(); showToast('Inputs (Mouse e Teclado): ' + (this.checked ? 'ativado' : 'desativado'))" />
+          <input id="chk-inputs" type="checkbox" checked onchange="saveState(); showToast(t('features.inputs') + ': ' + t(this.checked ? 'features.on' : 'features.off'))" />
           <span class="switch-track"><span class="switch-thumb"></span></span>
-          <span>Inputs (Mouse e Teclado)</span>
+          <span data-i18n="features.inputs">Inputs (Mouse &amp; Keyboard)</span>
         </label>
 
         <label class="toggle-pill">
-          <input id="chk-audio" type="checkbox" checked onchange="saveState(); showToast('Áudio: ' + (this.checked ? 'ativado' : 'desativado'))" />
+          <input id="chk-audio" type="checkbox" checked onchange="saveState(); showToast(t('features.audio') + ': ' + t(this.checked ? 'features.on' : 'features.off'))" />
           <span class="switch-track"><span class="switch-thumb"></span></span>
-          <span>Áudio</span>
+          <span data-i18n="features.audio">Audio</span>
         </label>
 
         <label class="toggle-pill">
-          <input id="chk-clipboard" type="checkbox" checked onchange="saveState(); showToast('Clipboard: ' + (this.checked ? 'ativado' : 'desativado'))" />
+          <input id="chk-clipboard" type="checkbox" checked onchange="saveState(); showToast(t('features.clipboard') + ': ' + t(this.checked ? 'features.on' : 'features.off'))" />
           <span class="switch-track"><span class="switch-thumb"></span></span>
-          <span>Clipboard</span>
+          <span data-i18n="features.clipboard">Clipboard</span>
         </label>
       </div>
     </section>
 
     <!-- 4. RODAPÉ -->
     <footer class="footer-bar">
-      <button id="btn-start" class="btn-start" onclick="toggleRun()">INICIAR</button>
+      <button id="btn-start" class="btn-start" onclick="toggleRun()">START</button>
       <span class="footer-sep" aria-hidden="true"></span>
-      <button id="btn-restart" class="btn-restart" onclick="restartApp()">Reiniciar</button>
+      <button id="btn-restart" class="btn-restart" onclick="restartApp()" data-i18n="btn.restart">Restart</button>
     </footer>
 
+  </div>
+
+  <!-- Modal de seleção de idioma na primeira execução -->
+  <div id="lang-modal" class="lang-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="lang-modal-title">
+    <div class="lang-modal-card">
+      <div class="lang-eyebrow" data-i18n="welcome.eyebrow">FIRST LAUNCH • LANGUAGE</div>
+      <div id="lang-modal-title" class="lang-title" data-i18n="welcome.title">Welcome to Flow</div>
+      <p class="lang-desc" data-i18n="welcome.desc">Flow starts in English by default. Keep English or switch to Português (BR) or Español:</p>
+      <div class="lang-options">
+        <button type="button" class="lang-opt selected" data-lang="English" onclick="selectWelcomeLang('English')">
+          <span class="lang-opt-left">
+            <span class="lang-code">EN</span>
+            <span>
+              <div class="lang-opt-name">English</div>
+              <div class="lang-opt-sub" data-i18n="welcome.en_sub">Keep English (Default)</div>
+            </span>
+          </span>
+          <span class="lang-opt-check" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="lang-opt" data-lang="Português (BR)" onclick="selectWelcomeLang('Português (BR)')">
+          <span class="lang-opt-left">
+            <span class="lang-code">PT</span>
+            <span>
+              <div class="lang-opt-name">Português (BR)</div>
+              <div class="lang-opt-sub" data-i18n="welcome.pt_sub">Mudar para Português (BR)</div>
+            </span>
+          </span>
+          <span class="lang-opt-check" aria-hidden="true"></span>
+        </button>
+        <button type="button" class="lang-opt" data-lang="Español" onclick="selectWelcomeLang('Español')">
+          <span class="lang-opt-left">
+            <span class="lang-code">ES</span>
+            <span>
+              <div class="lang-opt-name">Español</div>
+              <div class="lang-opt-sub" data-i18n="welcome.es_sub">Cambiar a Español</div>
+            </span>
+          </span>
+          <span class="lang-opt-check" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="lang-modal-footer">
+        <button type="button" class="btn-start" onclick="confirmWelcomeLang()" data-i18n="welcome.confirm">Continue</button>
+      </div>
+    </div>
   </div>
 
   <div id="startup-overlay" class="startup-overlay" aria-live="polite" aria-hidden="true">
@@ -1076,7 +1322,15 @@
     let currentMode = 'host';
     let isRunning = false;
     let isRestarting = false;
+    let currentStatusState = 'stopped';
+    let lastLocalIps = [];
+    let lastDefaultIp = '';
+    let welcomeSelectedLang = 'English';
     let toastTimer;
+
+    function t(key, vars) {
+      return window.FlowI18n ? window.FlowI18n.t(key, vars) : key;
+    }
 
     function api() {
       return window.pywebview && window.pywebview.api ? window.pywebview.api : null;
@@ -1139,26 +1393,46 @@
       document.getElementById('lbl-cfg-file').classList.toggle('is-dimmed', !enabled);
     }
 
+    const BRAND_ICONS = {
+      normal: '../../favicon.svg',
+      off: '../../faviconOff.svg',
+      locked: '../../faviconCursorBlock.svg',
+    };
+
+    function setBrandIconState(iconState) {
+      const img = document.getElementById('app-brand-icon');
+      if (!img) return;
+      img.src = BRAND_ICONS[iconState] || BRAND_ICONS.off;
+    }
+
+    window.onAppIconState = function(iconState) {
+      setBrandIconState(iconState);
+    };
+
     function setStatusUI(state) {
+      currentStatusState = state;
       const pill = document.getElementById('status-pill');
       const text = document.getElementById('status-text');
       const btnStart = document.getElementById('btn-start');
 
       pill.className = `status-pill ${state === 'stopped' ? '' : state}`;
       if (state === 'running') {
-        text.textContent = 'Executando';
-        btnStart.textContent = 'PARAR';
+        text.textContent = t('status.running');
+        btnStart.textContent = t('btn.stop');
         btnStart.classList.add('is-running');
         isRunning = true;
+        setBrandIconState('normal');
       } else if (state === 'restarting') {
-        text.textContent = 'Reiniciando...';
-        btnStart.textContent = 'PARAR';
+        text.textContent = t('status.restarting');
+        btnStart.textContent = t('btn.stop');
         btnStart.classList.add('is-running');
+        setBrandIconState('normal');
       } else {
-        text.textContent = 'Parado';
-        btnStart.textContent = 'INICIAR';
+        text.textContent = t('status.stopped');
+        btnStart.textContent = t('btn.start');
         btnStart.classList.remove('is-running');
         isRunning = false;
+        setBrandIconState('off');
       }
     }
 
@@ -1185,7 +1459,7 @@
       if (chosen) {
         document.getElementById('input-cfg-file').value = chosen;
         saveState();
-        showToast('Arquivo selecionado');
+        showToast(t('toast.file_selected'));
       }
     }
 
@@ -1196,26 +1470,26 @@
     function buildActiveStartupSteps(state) {
       const steps = [];
       if (state.enable_inputs) {
-        steps.push({ id: 'inputs', label: 'Inputs (Mouse e Teclado)', color: '#38bdf8' });
+        steps.push({ id: 'inputs', label: 'Inputs (Mouse e Teclado)', color: '#fc5a0f' });
       }
       if (state.enable_audio) {
-        steps.push({ id: 'audio', label: 'Áudio', color: '#34d399' });
+        steps.push({ id: 'audio', label: 'Áudio', color: '#ff7433' });
       }
       if (state.enable_clipboard) {
-        steps.push({ id: 'clipboard', label: 'Clipboard', color: '#a78bfa' });
+        steps.push({ id: 'clipboard', label: 'Clipboard', color: '#fc5a0f' });
       }
       if (steps.length === 0) {
-        steps.push({ id: 'network', label: 'Rede e descoberta', color: '#fbbf24' });
+        steps.push({ id: 'network', label: 'Rede e descoberta', color: '#fc5a0f' });
       }
       return steps;
     }
 
     const STEP_COLORS = {
-      stopping: '#fbbf24',
-      network: '#60a5fa',
-      inputs: '#38bdf8',
-      audio: '#34d399',
-      clipboard: '#a78bfa',
+      stopping: '#a19f97',
+      network: '#fc5a0f',
+      inputs: '#fc5a0f',
+      audio: '#ff7433',
+      clipboard: '#fc5a0f',
     };
 
     let startupResolve = null;
@@ -1224,12 +1498,12 @@
       const card = document.getElementById('startup-card');
       const subEl = document.getElementById('startup-sub');
       if (!card || !subEl) return;
-      const color = STEP_COLORS[stepId] || '#38bdf8';
+      const color = STEP_COLORS[stepId] || '#fc5a0f';
       card.style.setProperty('--step-color', color);
       if (state === 'starting') {
-        subEl.textContent = stepId === 'stopping' ? `${label}...` : `Iniciando ${label}...`;
+        subEl.textContent = stepId === 'stopping' ? t('startup.stopping_prev') : t('startup.step_starting', { label });
       } else if (state === 'done') {
-        subEl.textContent = `${label} iniciado!`;
+        subEl.textContent = t('startup.step_done', { label });
       }
     };
 
@@ -1255,9 +1529,9 @@
       }
 
       card.classList.remove('is-done');
-      card.style.setProperty('--step-color', isRestart ? '#fbbf24' : '#38bdf8');
-      titleEl.textContent = isRestart ? 'Reiniciando Flow...' : 'Iniciando Flow...';
-      subEl.textContent = isRestart ? 'Encerrando serviços anteriores...' : 'Preparando serviços...';
+      card.style.setProperty('--step-color', '#fc5a0f');
+      titleEl.textContent = isRestart ? t('startup.restarting') : t('startup.starting');
+      subEl.textContent = isRestart ? t('startup.stopping_prev') : t('startup.preparing');
       iconEl.innerHTML = '<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"></path>';
 
       overlay.classList.add('open');
@@ -1283,16 +1557,16 @@
 
       if (res && res.ok) {
         card.classList.add('is-done');
-        card.style.setProperty('--step-color', '#34d399');
-        titleEl.textContent = isRestart ? 'Flow reiniciado!' : 'Flow ativo!';
-        subEl.textContent = 'Pronto';
+        card.style.setProperty('--step-color', '#fc5a0f');
+        titleEl.textContent = isRestart ? t('startup.restarted_title') : t('startup.active_title');
+        subEl.textContent = t('startup.ready');
         iconEl.innerHTML = '<polyline points="20 6 9 17 4 12"></polyline>';
         await sleep(480);
       } else {
         card.classList.add('is-done');
-        card.style.setProperty('--step-color', '#fb7185');
-        titleEl.textContent = isRestart ? 'Erro ao reiniciar' : 'Erro ao iniciar';
-        subEl.textContent = (res && res.error) || 'Verifique os logs do Flow.';
+        card.style.setProperty('--step-color', '#e5484d');
+        titleEl.textContent = isRestart ? t('startup.error_restart') : t('startup.error_start');
+        subEl.textContent = (res && res.error) || t('startup.check_logs');
         iconEl.innerHTML = '<line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>';
         await sleep(1100);
       }
@@ -1308,17 +1582,17 @@
       if (isRunning) {
         await api().stop_service();
         setStatusUI('stopped');
-        showToast('Flow parado');
+        showToast(t('toast.stopped'));
       } else {
         isRestarting = true;
         const res = await runStartupSequence('start', collectState());
         isRestarting = false;
         if (res && res.ok) {
           setStatusUI('running');
-          showToast('Flow iniciado');
+          showToast(t('toast.started'));
         } else {
           setStatusUI('stopped');
-          showToast((res && res.error) || 'Erro ao iniciar Flow');
+          showToast((res && res.error) || t('toast.start_error'));
         }
       }
     }
@@ -1331,10 +1605,10 @@
       isRestarting = false;
       if (res && res.ok) {
         setStatusUI('running');
-        showToast('Flow reiniciado');
+        showToast(t('toast.restarted'));
       } else {
         setStatusUI('stopped');
-        showToast((res && res.error) || 'Erro ao reiniciar Flow');
+        showToast((res && res.error) || t('toast.restart_error'));
       }
     }
 
@@ -1367,10 +1641,12 @@
     }
 
     function renderIps(ips, defaultIp) {
+      lastLocalIps = ips || [];
+      lastDefaultIp = defaultIp || '';
       const line = document.getElementById('host-ip-line');
-      line.innerHTML = '<span>IP deste PC:</span>';
+      line.innerHTML = `<span>${t('host.ip_label')}</span>`;
       if (!ips || ips.length === 0) {
-        line.innerHTML += '<span class="mono">não encontrado</span>';
+        line.innerHTML += `<span class="mono">${t('host.not_found')}</span>`;
         return;
       }
       ips.forEach((ip, idx) => {
@@ -1388,9 +1664,36 @@
       });
     }
 
+    function openWelcomeLangModal(currentLang) {
+      welcomeSelectedLang = currentLang || 'English';
+      document.querySelectorAll('#lang-modal .lang-opt').forEach((btn) => {
+        btn.classList.toggle('selected', btn.dataset.lang === welcomeSelectedLang);
+      });
+      document.getElementById('lang-modal').classList.add('open');
+    }
+
+    function selectWelcomeLang(lang) {
+      welcomeSelectedLang = lang;
+      document.querySelectorAll('#lang-modal .lang-opt').forEach((btn) => {
+        btn.classList.toggle('selected', btn.dataset.lang === lang);
+      });
+      if (window.FlowI18n) window.FlowI18n.setLanguage(lang, true);
+    }
+
+    async function confirmWelcomeLang() {
+      document.getElementById('lang-modal').classList.remove('open');
+      if (window.FlowI18n) window.FlowI18n.setLanguage(welcomeSelectedLang, true);
+      if (api() && api().set_language) {
+        await api().set_language(welcomeSelectedLang, true);
+      }
+    }
+
     async function hydrate() {
       if (!api()) return;
       const data = await api().get_initial_state();
+      if (window.FlowI18n) {
+        window.FlowI18n.setLanguage(data.language || 'English', true);
+      }
       renderIps(data.local_ips, data.default_ip);
       document.getElementById('pc-name-badge').textContent = data.pc_name;
       document.getElementById('chk-use-existing').checked = !!data.use_existing_config;
@@ -1401,6 +1704,9 @@
       document.getElementById('chk-clipboard').checked = !!data.enable_clipboard;
       setMode(data.role || 'host', false);
       setStatusUI(data.running ? 'running' : 'stopped');
+      if (!data.language_selected) {
+        openWelcomeLangModal(data.language || 'English');
+      }
       if (data.auto_start_service && !data.running) {
         setTimeout(() => {
           if (!isRunning && !isRestarting) toggleRun();
@@ -1422,7 +1728,7 @@
           const hostVer = st.host_version || '';
           const parts = mismatched.map(n => {
             const v = (st.client_versions && st.client_versions[n]) || 'desconhecida';
-            return `${n} (${v === 'desconhecida' ? v : 'v' + v})`;
+            return `${n} (${v === 'desconhecida' ? t('banner.version_unknown') : 'v' + v})`;
           });
           detail.textContent = `Host v${hostVer} ≠ ${parts.join(', ')}`;
           banner.classList.add('show');
@@ -1442,7 +1748,7 @@
       if (textEl) textEl.textContent = message;
       if (done && !ok && btn) {
         btn.disabled = false;
-        btn.textContent = 'Tentar novamente';
+        btn.textContent = t('banner.retry_update');
       }
     };
 
@@ -1450,11 +1756,11 @@
       if (!api() || !api().install_update) return;
       const btn = document.getElementById('update-now-btn');
       btn.disabled = true;
-      btn.textContent = 'Atualizando...';
-      document.getElementById('update-banner-text').textContent = 'Preparando atualização...';
+      btn.textContent = t('banner.updating');
+      document.getElementById('update-banner-text').textContent = t('banner.preparing_update');
       const res = await api().install_update();
       if (res && res.ok === false) {
-        window.onUpdateStatus(res.error || 'Erro ao atualizar.', true, false);
+        window.onUpdateStatus(res.error || t('banner.update_error'), true, false);
       }
     }
 
@@ -1464,11 +1770,48 @@
         const res = await api().check_update();
         if (res && res.available) {
           document.getElementById('update-banner-text').textContent =
-            `Nova versão disponível: v${res.version} (atual: v${res.current_version})`;
+            t('banner.update_version', { version: res.version, current: res.current_version });
           document.getElementById('update-banner').classList.add('show');
         }
       } catch (_) {}
     }
+
+    const SUN_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2"></path><path d="M12 20v2"></path><path d="m4.93 4.93 1.41 1.41"></path><path d="m17.66 17.66 1.41 1.41"></path><path d="M2 12h2"></path><path d="M20 12h2"></path><path d="m6.34 17.66-1.41 1.41"></path><path d="m19.07 4.93-1.41 1.41"></path></svg>';
+    const MOON_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>';
+
+    function applyTheme(theme) {
+      const normalized = theme === 'light' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', normalized);
+      const btn = document.getElementById('theme-toggle-btn');
+      if (btn) {
+        btn.innerHTML = normalized === 'dark' ? SUN_ICON : MOON_ICON;
+        btn.title = normalized === 'dark' ? t('tip.theme_light') : t('tip.theme_dark');
+      }
+      try { localStorage.setItem('flow-theme', normalized); } catch (_) {}
+    }
+
+    function toggleTheme() {
+      const current = document.documentElement.getAttribute('data-theme') || 'dark';
+      applyTheme(current === 'dark' ? 'light' : 'dark');
+    }
+
+    window.onLanguageChanged = function() {
+      setStatusUI(currentStatusState);
+      if (lastLocalIps.length > 0) renderIps(lastLocalIps, lastDefaultIp);
+      applyTheme(document.documentElement.getAttribute('data-theme') || 'dark');
+    };
+
+    if (window.FlowI18n) window.FlowI18n.init();
+
+    (function initTheme() {
+      let saved = 'dark';
+      try { saved = localStorage.getItem('flow-theme') || 'dark'; } catch (_) {}
+      applyTheme(saved);
+    })();
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'flow-theme' && e.newValue) applyTheme(e.newValue);
+    });
 
     setInterval(pollVersionStatus, 2500);
 

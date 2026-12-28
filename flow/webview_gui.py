@@ -17,6 +17,7 @@ from typing import Optional
 
 from flow import APP_VERSION
 from flow.config import (
+    LANGUAGES,
     FlowConfig,
     apply_autostart,
     get_config_dir,
@@ -50,6 +51,14 @@ PROJECT_ROOT = (
     else Path(__file__).resolve().parent.parent
 )
 FAVICON_PATH = PROJECT_ROOT / "favicon.ico"
+FAVICON_OFF_PATH = PROJECT_ROOT / "faviconOff.ico"
+FAVICON_LOCK_PATH = PROJECT_ROOT / "faviconCursorBlock.ico"
+
+STATE_FAVICONS = {
+    "normal": FAVICON_PATH,
+    "off": FAVICON_OFF_PATH,
+    "locked": FAVICON_LOCK_PATH,
+}
 
 
 def is_webview_available() -> bool:
@@ -115,6 +124,8 @@ class _FlowWebAPI:
             local_ips.insert(0, default_ip)
         return {
             "pc_name": self.cfg.pc_name,
+            "language": self.cfg.language,
+            "language_selected": self.cfg.language_selected,
             "role": self.cfg.role,
             "host_ip": self.cfg.host_ip,
             "use_existing_config": self.cfg.use_existing_config,
@@ -127,6 +138,27 @@ class _FlowWebAPI:
             "default_ip": default_ip,
             "running": self.service.is_running,
         }
+
+    def _broadcast_language(self, lang: str) -> None:
+        self.tray.set_language(lang)
+        js = f"window.onLanguageFromHost && window.onLanguageFromHost({json.dumps(lang)})"
+        for win in (self._window, self._config_window, self._server_window):
+            if self._window_alive(win):
+                try:
+                    win.evaluate_js(js)
+                except Exception:
+                    pass
+
+    def set_language(self, language: str, mark_selected: bool = True) -> dict:
+        lang = str(language)
+        if lang not in LANGUAGES:
+            lang = "English"
+        self.cfg.language = lang
+        if mark_selected:
+            self.cfg.language_selected = True
+        save_config(self.cfg)
+        self._broadcast_language(lang)
+        return {"ok": True, "language": lang}
 
     def save_ui_state(self, state: dict) -> dict:
         self.cfg.role = str(state.get("role", self.cfg.role))
@@ -286,7 +318,9 @@ class _FlowWebAPI:
             return {"ok": False, "error": "Porta inválida."}
 
         self.cfg.pc_name = str(data.get("pc_name", "")).strip() or self.cfg.pc_name
-        self.cfg.language = str(data.get("language", self.cfg.language))
+        lang = str(data.get("language", self.cfg.language))
+        self.cfg.language = lang if lang in LANGUAGES else "English"
+        self.cfg.language_selected = True
         self.cfg.port = port_val
         self.cfg.auto_start = bool(data.get("auto_start", self.cfg.auto_start))
         self.cfg.start_minimized = bool(data.get("start_minimized", self.cfg.start_minimized))
@@ -297,6 +331,7 @@ class _FlowWebAPI:
         save_config(self.cfg)
         apply_autostart(self.cfg.auto_start)
         self.logger.log("Configuração salva.", level="INFO")
+        self._broadcast_language(self.cfg.language)
 
         if self._window is not None:
             try:
@@ -350,7 +385,7 @@ class _FlowWebAPI:
             resizable=False,
             frameless=True,
             easy_drag=False,
-            background_color="#0b1220",
+            background_color="#181816",
             js_api=self,
         )
 
@@ -469,6 +504,7 @@ class _FlowWebAPI:
         return {
             "host_id": self.cfg.pc_name,
             "host_version": host_version,
+            "language": self.cfg.language,
             "monitors": monitors,
             "input_grid": dict(self.cfg.input_grid),
             "clients": clients,
@@ -568,7 +604,7 @@ class _FlowWebAPI:
             resizable=False,
             frameless=True,
             easy_drag=False,
-            background_color="#0b1220",
+            background_color="#181816",
             js_api=self,
         )
 
@@ -656,9 +692,28 @@ def run_webview_gui() -> int:
         tooltip="Flow",
         on_open=lambda: api_holder["api"].show_window() if api_holder["api"] else None,
         on_exit=lambda: api_holder["api"].exit_app() if api_holder["api"] else None,
+        language=cfg.language,
     )
     tray.start()
-    service = FlowServiceManager(on_state_change=tray.set_state)
+
+    window_holder: dict[str, object] = {"window": None}
+    current_icon_state: dict[str, str] = {"state": "off"}
+
+    def _on_service_state(state: str) -> None:
+        normalized = state if state in STATE_FAVICONS else "normal"
+        current_icon_state["state"] = normalized
+        tray.set_state(normalized)
+        _apply_taskbar_icon("Flow", STATE_FAVICONS[normalized])
+        win = window_holder["window"]
+        if win is not None:
+            try:
+                win.evaluate_js(
+                    f"window.onAppIconState && window.onAppIconState({json.dumps(normalized)})"
+                )
+            except Exception:
+                pass
+
+    service = FlowServiceManager(on_state_change=_on_service_state)
 
     api = _FlowWebAPI(None, cfg, logger, service, tray)
     api_holder["api"] = api
@@ -671,14 +726,15 @@ def run_webview_gui() -> int:
         resizable=False,
         frameless=True,
         easy_drag=False,
-        background_color="#0b1220",
+        background_color="#181816",
         js_api=api,
         hidden=cfg.start_minimized,
     )
+    window_holder["window"] = window
     api.set_window(window)
 
     def _on_shown() -> None:
-        _apply_taskbar_icon("Flow", FAVICON_PATH)
+        _apply_taskbar_icon("Flow", STATE_FAVICONS.get(current_icon_state["state"], FAVICON_OFF_PATH))
 
     try:
         window.events.shown += _on_shown
