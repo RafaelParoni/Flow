@@ -233,14 +233,23 @@ def download_and_apply_exe_update(
         if on_progress:
             on_progress("Executando instalador da nova versão...")
         bat_path = tmp_dir / "run_installer.bat"
+        exe_dir = current_exe.parent
+        # Nota: usar 'ping -n N 127.0.0.1' em vez de 'timeout', pois 'timeout' falha
+        # imediatamente quando executado com CREATE_NO_WINDOW (sem console interativo).
         bat_content = (
             "@echo off\r\n"
-            "timeout /t 2 /nobreak >nul\r\n"
+            "ping -n 3 127.0.0.1 >nul\r\n"
             'schtasks /End /TN "FlowBootService" >nul 2>&1\r\n'
             'taskkill /F /IM Flow.exe >nul 2>&1\r\n'
-            "timeout /t 1 /nobreak >nul\r\n"
-            f'"{new_exe}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS\r\n'
-            f'if exist "{current_exe}" start "" "{current_exe}"\r\n'
+            "ping -n 2 127.0.0.1 >nul\r\n"
+            f'start /wait "" "{new_exe}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS\r\n'
+            "ping -n 2 127.0.0.1 >nul\r\n"
+            f'if exist "{current_exe}" (\r\n'
+            f'  start "" /D "{exe_dir}" "{current_exe}"\r\n'
+            ') else if exist "%ProgramFiles%\\Flow\\Flow.exe" (\r\n'
+            '  start "" /D "%ProgramFiles%\\Flow" "%ProgramFiles%\\Flow\\Flow.exe"\r\n'
+            ")\r\n"
+            "ping -n 3 127.0.0.1 >nul\r\n"
             f'rmdir /s /q "{tmp_dir}" >nul 2>&1\r\n'
         )
         bat_path.write_text(bat_content, encoding="utf-8")
@@ -251,20 +260,22 @@ def download_and_apply_exe_update(
         on_progress("Preparando substituição do executável...")
 
     bat_path = tmp_dir / "apply_update.bat"
+    exe_dir = current_exe.parent
     bat_content = (
         "@echo off\r\n"
-        "timeout /t 2 /nobreak >nul\r\n"
+        "ping -n 3 127.0.0.1 >nul\r\n"
         "set tries=0\r\n"
         ":retry\r\n"
         f'copy /y "{new_exe}" "{current_exe}" >nul 2>&1\r\n'
         "if errorlevel 1 (\r\n"
         "  set /a tries+=1\r\n"
         "  if %tries% geq 15 goto done\r\n"
-        "  timeout /t 1 /nobreak >nul\r\n"
+        "  ping -n 2 127.0.0.1 >nul\r\n"
         "  goto retry\r\n"
         ")\r\n"
         ":done\r\n"
-        f'start "" "{current_exe}"\r\n'
+        f'start "" /D "{exe_dir}" "{current_exe}"\r\n'
+        "ping -n 3 127.0.0.1 >nul\r\n"
         f'rmdir /s /q "{tmp_dir}" >nul 2>&1\r\n'
     )
     bat_path.write_text(bat_content, encoding="utf-8")

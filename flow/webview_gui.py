@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 import ctypes
 import json
+import os
 import sys
 import threading
 import tkinter as tk
@@ -444,6 +445,7 @@ class _FlowWebAPI:
                     self.tray.stop()
                     if self._window is not None:
                         self._destroy_window_async(self._window)
+                    threading.Timer(0.45, lambda: os._exit(0)).start()
                     return
 
                 download_and_apply_update(info.zip_url, on_progress=lambda m: _emit(m))
