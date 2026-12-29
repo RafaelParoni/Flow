@@ -4,7 +4,7 @@
 
 #define MyAppName "Flow"
 #ifndef MyAppVersion
-  #define MyAppVersion "1.6.2"
+  #define MyAppVersion "1.6.3"
 #endif
 #define MyAppPublisher "RafaelParoni"
 #define MyAppURL "https://github.com/RafaelParoni/Flow"
